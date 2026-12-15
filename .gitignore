@@ -1,0 +1,14 @@
+deps/
+tools/
+build/
+venv/
+out/
+*.o
+*.d
+*.elf
+*.bin
+*.vmem
+*.fst
+*.vcd
+*.log
+__pycache__/

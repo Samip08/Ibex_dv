@@ -1,0 +1,9 @@
+fusesoc
+edalize
+pyyaml
+cocotb
+pyuvm
+numpy
+scipy
+pandas
+matplotlib

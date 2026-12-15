@@ -1,4 +1,4 @@
-# Ibex Assembly Test Workflow
+# Ibex Assembly Workflow
 
 ## 1. Load Assembly Code & Navigate to Source Directory
 
@@ -20,17 +20,7 @@ make ARCH=rv32im_zicsr
 
 ```
 
-## 3. Clean Previous Trace Logs (Optional)
-
-Clean up previous logs (may overwrite itself, not necessary):
-
-```bash
-cd ~/ibex-ml-dv
-rm -f trace_core_*.log
-
-```
-
-## 4. Run Simulation
+## 3. Run Simulation
 
 Run the simulation after the build/makefile step is done:
 
@@ -39,11 +29,24 @@ Run the simulation after the build/makefile step is done:
 
 ```
 
-## 5. Check Output
+## Check Output(optional)
 
+Log of the run is available in out/trace_core_00000000.log
 Check the simulation output log:
 
 ```bash
 cat ~/ibex-ml-dv/out/ibex_simple_system.log
+
+```
+
+# Spike Assembly workflow
+
+## 1. Run Simulation
+
+Same Test.elf file can be used for running simulations on spike:
+
+```bash
+cd ~/ibex-ml-dv
+timeout 20 deps/ibex/examples/simple_system/spike-simple-system.sh -v src/src/Test.elf 2> out/spike_commits.log
 
 ```

@@ -10,5 +10,5 @@ out/
 *.vmem
 *.fst
 *.vcd
-*.log
+setup.log
 __pycache__/

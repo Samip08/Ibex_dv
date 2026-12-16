@@ -1,8 +1,8 @@
-# hazard_test.S -- uint32_t test_body(uint32_t a, uint32_t b)
-# Pipeline-hazard test: back-to-back dependencies at distance 1-4, load-use,
-# branches right after loads/ALU ops, multi-cycle MUL/DIV followed by dependent
-# instructions, store-then-load to the same address, and a jump whose target
-# comes straight from a load. Results go to a buffer; a checksum is returned in a0.
+# stress_hazard_test.S -- uint32_t test_body(uint32_t a, uint32_t b)
+# Heavy pipeline & RV32M stress test: deep forwarding chains, load-use into
+# branches and indirect jumps (jalr), mixed-width byte/half/word store-load
+# forwarding with sign/zero extension, signed/unsigned M-extension chains,
+# and multi-loop control flow. Results go to a 160-byte buffer; checksum in a0.
 # Rules: only caller-saved regs (t0-t6, a0-a7), ra/sp/gp/tp untouched, no CSR reads,
 # no misaligned accesses, no compressed instructions, no address-dependent values
 # left in the buffer (so the checksum never changes if the code moves).
@@ -18,158 +18,185 @@ results:
 .globl test_body
 
 test_body:
-    la   a7, results            # a7 = results buffer base (reserved)
-    li   a2, 0                  # filler counters
+    la   a7, results            # a7 = results buffer base
+    li   a2, 0                  # counters / accumulators
     li   a3, 0
     li   a4, 0
     li   a5, 0
 
-    # ---- A. register dependencies at distance 1, 2, 3, 4 ----
-    li   t0, 7
-    addi t1, t0, 1              # distance 1 -> 8
+    # ---- A. Deep register forwarding & x0 discard ----
+    li   t0, 0x15
+    addi t1, t0, 0x2a           # dist 1 -> 0x3f (63)
+    xori t2, t1, 0xff           # dist 1 -> 0xffffffc0
+    andi t3, t2, 0x7f           # dist 1 -> 0x40 (64)
+    slli t4, t3, 3              # dist 1 -> 0x200 (512)
+    srli t5, t4, 2              # dist 1 -> 0x80 (128)
+    srai t6, t2, 4              # dist 1 arithmetic right shift -> -4 (0xfffffffc)
     sw   t1, 0(a7)
-    li   t2, 9
-    addi a2, a2, 1              # filler
-    addi t3, t2, 1              # distance 2 -> 10
     sw   t3, 4(a7)
-    li   t4, 11
-    addi a2, a2, 1
-    addi a3, a3, 1
-    addi t5, t4, 1              # distance 3 -> 12
     sw   t5, 8(a7)
-    li   t6, 13
+    sw   t6, 12(a7)
+
+    li   t0, 3
+    li   t1, 5
+    add  t2, t0, t1             # 8
+    addi a2, a2, 1              # dist 2 gap
+    add  t3, t2, t0             # 11
+    addi a2, a2, 1
+    addi a3, a3, 1              # dist 3 gap
+    sub  t4, t3, t1             # 6
     addi a2, a2, 1
     addi a3, a3, 1
-    addi a4, a4, 1
-    addi t0, t6, 1              # distance 4 -> 14
-    sw   t0, 12(a7)
-    sw   a2, 16(a7)             # 3
-    sw   a3, 20(a7)             # 2
-    sw   a4, 24(a7)             # 1
-    li   t0, 1                  # a chain where every instruction needs the previous result
-    add  t0, t0, t0
-    add  t0, t0, t0
-    add  t0, t0, t0
-    add  t0, t0, t0
-    add  t0, t0, t0
-    sw   t0, 28(a7)             # 32
-    li   t0, 5
-    addi x0, t0, 100            # write to x0 must be discarded
-    add  t1, x0, t0             # reads x0 as 0 -> 5
+    addi a4, a4, 1              # dist 4 gap
+    add  t5, t4, t2             # 14
+    sw   t2, 16(a7)
+    sw   t3, 20(a7)
+    sw   t4, 24(a7)
+    sw   t5, 28(a7)
+
+    li   t0, 0xdeadbeef
+    addi x0, t0, 123            # x0 write must be ignored
+    xori x0, t0, -1             # another x0 write
+    add  t1, x0, x0             # 0
+    or   t1, t1, x0             # still 0
     sw   t1, 32(a7)
 
-    # ---- B. load-use hazards ----
-    li   t0, 41
+    # ---- B. Load-use hazards into ALU, store, branch & jump ----
+    li   t0, 0x80000080
     sw   t0, 36(a7)
     lw   t1, 36(a7)
-    addi t2, t1, 1              # use the loaded value immediately -> 42
+    addi t2, t1, 1              # immediate load-use -> 0x80000081
     sw   t2, 40(a7)
-    li   t3, 50
-    sw   t3, 44(a7)
-    lw   t4, 44(a7)
-    addi a2, a2, 1              # one instruction between load and use
-    add  t5, t4, t4             # -> 100
-    sw   t5, 48(a7)
-    lw   t6, 44(a7)
-    sw   t6, 52(a7)             # loaded value used as store data immediately -> 50
+
+    lw   t3, 40(a7)
+    beqz t3, .Lbad_branch       # load-use into branch (not taken)
+    addi a2, a2, 1
+    lw   t4, 32(a7)             # 0
+    beqz t4, .Lok_b1            # load-use into branch (taken)
+    j    .Lbad_branch
+.Lok_b1:
+    addi a3, a3, 1
+    sw   a2, 44(a7)
+    sw   a3, 48(a7)
+
     la   t0, results
-    addi t0, t0, 52             # address of the slot holding 50
-    sw   t0, 56(a7)
-    lw   t1, 56(a7)             # load a pointer...
-    lw   t2, 0(t1)              # ...and use it as an address immediately
-    sw   x0, 56(a7)             # clear the address-dependent slot
-    sw   t2, 60(a7)             # 50
+    addi t0, t0, 36
+    sw   t0, 52(a7)
+    lw   t1, 52(a7)
+    lw   t2, 0(t1)              # 0x80000080 via loaded pointer
+    sw   x0, 52(a7)             # wipe pointer before checksum
+    sw   t2, 56(a7)
 
-    # ---- C. branches right after a load / an ALU op ----
-    lw   t0, 36(a7)             # 41
-    bnez t0, .Lc1               # branch on a value loaded one instruction earlier (taken)
-    ori  a5, a5, 1              # skipped
-.Lc1:
-    li   t2, 4
-    addi t2, t2, -4
-    beqz t2, .Lc2               # branch on a just-computed value (taken)
-    ori  a5, a5, 2              # skipped
-.Lc2:
-    sw   a5, 64(a7)             # 0: both skipped paths stayed skipped
-    li   a6, 0
-    li   t0, 1
-    li   t1, 2
-    blt  t0, t1, .Ld1           # taken
-    ori  a6, a6, 16             # skipped
-.Ld1:
-    ori  a6, a6, 1              # executed
-    bge  t0, t1, .Ld2           # not taken
-    bne  t0, t1, .Ld3           # taken, directly after a not-taken branch
-    ori  a6, a6, 2              # skipped
-.Ld2:
-    ori  a6, a6, 4              # skipped
-.Ld3:
-    ori  a6, a6, 8              # executed
-    sw   a6, 68(a7)             # 1|8 = 9
+    # ---- C. Chained signed/unsigned branches ----
+    li   t0, -15
+    li   t1, 15
+    blt  t0, t1, .Lsigned_ok
+    j    .Lbad_branch
+.Lsigned_ok:
+    bltu t0, t1, .Lbad_branch
+    bgeu t0, t1, .Lunsigned_ok
+    j    .Lbad_branch
+.Lunsigned_ok:
+    bne  t0, t1, .Lneq_ok
+    j    .Lbad_branch
+.Lneq_ok:
+    li   t2, 1
+    sw   t2, 60(a7)
 
-    # ---- D. multi-cycle MUL/DIV followed by dependent instructions ----
-    li   t0, 123456
-    li   t1, 789
+    # ---- D. RV32M multiply / divide / remainder chains ----
+    li   t0, -54321
+    li   t1, 987
     mul  t2, t0, t1
-    addi t3, t2, 1              # consumer right after mul
-    sw   t3, 72(a7)
-    div  t4, t0, t1
-    add  t5, t4, t4             # consumer right after div
+    addi t3, t2, -7
+    mulh t4, t0, t1
+    mulhu t5, t0, t1
+    mulhsu t6, t0, t1
+    sw   t2, 64(a7)
+    sw   t3, 68(a7)
+    sw   t4, 72(a7)
     sw   t5, 76(a7)
-    rem  t6, t0, t1
-    mulh a2, t0, t1             # back-to-back independent multi-cycle ops
-    mul  a3, t6, t6
     sw   t6, 80(a7)
-    sw   a2, 84(a7)
-    sw   a3, 88(a7)
-    div  t2, t0, t1             # divide feeding a dependent divide
+
+    div  t2, t0, t1
+    rem  t3, t0, t1
+    divu t4, t0, t1
+    remu t5, t0, t1
+    add  t6, t2, t3
+    sw   t2, 84(a7)
+    sw   t3, 88(a7)
+    sw   t4, 92(a7)
+    sw   t5, 96(a7)
+    sw   t6, 100(a7)
+
+    li   t0, 1000000
+    li   t1, 7
+    div  t2, t0, t1
     div  t3, t2, t1
-    sw   t3, 92(a7)
+    rem  t4, t3, t1
+    sw   t2, 104(a7)
+    sw   t3, 108(a7)
+    sw   t4, 112(a7)
 
-    # ---- E. store then load of the same address, mixed sizes ----
-    li   t0, 0x11223344
-    sw   t0, 96(a7)
-    lw   t1, 96(a7)             # load straight after the store
-    sb   t0, 100(a7)
-    lw   t2, 100(a7)            # word load after a byte store
-    sh   t0, 104(a7)
-    lhu  t3, 104(a7)            # half load after a half store
-    sw   t1, 108(a7)
-    sw   t2, 112(a7)
-    sw   t3, 116(a7)
+    # ---- E. Mixed-width stores & loads on same word slot ----
+    li   t0, 0x1234abcd
+    sw   t0, 116(a7)
+    sb   t0, 116(a7)
+    lw   t1, 116(a7)
+    lbu  t2, 116(a7)
+    lb   t3, 116(a7)
+    sh   t0, 120(a7)
+    lhu  t4, 120(a7)
+    lh   t5, 120(a7)
+    sw   t1, 124(a7)
+    sw   t2, 128(a7)
+    sw   t3, 132(a7)
+    sw   t4, 136(a7)
+    sw   t5, 140(a7)
 
-    # ---- F. data-dependent loop, and a jump whose target comes from a load ----
-    li   t0, 0xF0F0F0F1
+    # ---- F. Loop + load-fed indirect jump (jalr) ----
+    li   t0, 6
     li   t1, 0
-.Lpop:
-    beqz t0, .Lpopdone
-    andi t2, t0, 1
+.Lloop:
+    beqz t0, .Lloop_done
+    addi t2, t0, 3
+    mul  t2, t2, t1
+    xori t2, t2, 0x5a
     add  t1, t1, t2
-    srli t0, t0, 1
-    j    .Lpop
-.Lpopdone:
-    sw   t1, 120(a7)            # popcount = 17
-    la   t0, .Ljt
-    sw   t0, 124(a7)
-    lw   t1, 124(a7)
-    jalr t2, 0(t1)              # target comes from the load just above
-    li   t3, 1                  # skipped
-.Ljt:
-    li   t3, 0x77
-    sw   t3, 128(a7)            # 0x77 proves the jump landed correctly
-    sw   x0, 124(a7)            # clear the address-dependent slot
+    addi t0, t0, -1
+    j    .Lloop
+.Lloop_done:
+    sw   t1, 144(a7)
 
-    # ---- G. checksum of the whole buffer ----
+    la   t0, .Ltarget_ok
+    sw   t0, 148(a7)
+    lw   t1, 148(a7)
+    sw   x0, 148(a7)
+    jalr t2, 0(t1)
+    li   t3, 0xbadbad
+    sw   t3, 152(a7)
+
+.Ltarget_ok:
+    li   t3, 0x000000a5
+    sw   t3, 152(a7)
+    li   t4, 0x0000005a
+    sw   t4, 156(a7)
+    j    .Lchecksum
+
+.Lbad_branch:
+    li   a0, 0xdead0001
+    jr   ra
+
+.Lchecksum:
     li   a0, 0
     mv   t1, a7
-    li   t0, 40                 # 160 bytes = 40 words
-.Lsum:
+    li   t0, 40
+.Lsum_loop:
     lw   t2, 0(t1)
     add  a0, a0, t2
-    slli t3, a0, 1
-    srli t4, a0, 31
-    or   a0, t3, t4             # rotate left by 1
+    slli t3, a0, 5
+    srli t4, a0, 27
+    or   a0, t3, t4
     addi t1, t1, 4
     addi t0, t0, -1
-    bnez t0, .Lsum
+    bnez t0, .Lsum_loop
     jr   ra

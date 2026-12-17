@@ -44,3 +44,5 @@
   before: assign bwlogic_and = (operator_i == ALU_AND) | (operator_i == ALU_ANDN);
   after : assign bwlogic_and = (operator_i != ALU_AND) | (operator_i == ALU_ANDN);
 
+[2026-12-17 12:46:47] RESTORED 1 file(s) to original
+

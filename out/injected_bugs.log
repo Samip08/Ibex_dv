@@ -1,0 +1,46 @@
+[2026-12-17 11:12:19] deps/ibex/rtl/ibex_core.sv:1420
+  before: assign fetch_enable_raw = SecureIbex ? (fetch_enable_i == IbexMuBiOn) : fetch_enable_i[0];
+  after : assign fetch_enable_raw = SecureIbex ? (fetch_enable_i != IbexMuBiOn) : fetch_enable_i[0];
+
+[2026-12-17 11:17:01] RESTORED 1 file(s) to original
+
+[2026-12-17 11:38:43] deps/ibex/rtl/ibex_alu.sv:782
+  before: assign clmul_xor_stage4[i] = clmul_xor_stage3[2*i] ^ clmul_xor_stage3[2*i+1];
+  after : assign clmul_xor_stage4[i] = clmul_xor_stage3[2*i] | clmul_xor_stage3[2*i+1];
+
+[2026-12-17 11:44:53] RESTORED 1 file(s) to original
+
+[2026-12-17 11:45:01] deps/ibex/rtl/ibex_multdiv_slow.sv:335
+  before: assign multdiv_en = (mult_en_i | div_en_i) & ~multdiv_hold;
+  after : assign multdiv_en = (mult_en_i | div_en_i) | ~multdiv_hold;
+
+[2026-12-17 11:45:02] deps/ibex/rtl/ibex_controller.sv:1143
+  before: assign rvfi_flush_next = ctrl_fsm_ns == FLUSH;
+  after : assign rvfi_flush_next = ctrl_fsm_ns != FLUSH;
+
+[2026-12-17 11:45:03] deps/ibex/rtl/ibex_ex_block.sv:73
+  before: assign multdiv_sel = mult_sel_i | div_sel_i;
+  after : assign multdiv_sel = mult_sel_i & div_sel_i;
+
+[2026-12-17 11:45:04] deps/ibex/rtl/ibex_core.sv:1059
+  before: assign lsu_resp_err = lsu_load_err | lsu_store_err;
+  after : assign lsu_resp_err = lsu_load_err & lsu_store_err;
+
+[2026-12-17 11:45:05] deps/ibex/rtl/ibex_csr.sv:49
+  before: assign rd_error_o = rdata_q != ~shadow_q;
+  after : assign rd_error_o = rdata_q == ~shadow_q;
+
+[2026-12-17 11:45:06] deps/ibex/rtl/ibex_compressed_decoder.sv:202
+  before: assign cm_mv_reserved_rv32e = RV32E && (instr_i[9:8] != 2'b00 || instr_i[4:3] != 2'b00);
+  after : assign cm_mv_reserved_rv32e = RV32E || (instr_i[9:8] != 2'b00 || instr_i[4:3] != 2'b00);
+
+[2026-12-17 11:45:11] deps/ibex/rtl/ibex_ex_block.sv:96
+  before: assign bt_alu_result   = bt_a_operand_i + bt_b_operand_i;
+  after : assign bt_alu_result   = bt_a_operand_i - bt_b_operand_i;
+
+[2026-12-17 11:56:35] RESTORED 6 file(s) to original
+
+[2026-12-17 12:21:53] deps/ibex/rtl/ibex_alu.sv:313
+  before: assign bwlogic_and = (operator_i == ALU_AND) | (operator_i == ALU_ANDN);
+  after : assign bwlogic_and = (operator_i != ALU_AND) | (operator_i == ALU_ANDN);
+

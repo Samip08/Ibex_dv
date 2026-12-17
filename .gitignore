@@ -2,7 +2,6 @@ deps/
 tools/
 build/
 venv/
-out/
 *.o
 *.d
 *.elf
@@ -10,5 +9,5 @@ out/
 *.vmem
 *.fst
 *.vcd
-*.log
+setup.log
 __pycache__/

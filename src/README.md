@@ -9,8 +9,8 @@ wsl -d Ubuntu-24.04
 ### entering venv:
 
 ```bash
-cd ~/ibex_dv
-source ~/ibex_dv/venv/bin/activate
+cd ~/ibex-ml-dv
+source ~/ibex-ml-dv/venv/bin/activate
 source scripts/env.sh
 ```
 

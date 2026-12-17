@@ -7,11 +7,10 @@
 * `build.sh` — Builds `Test_source.S` into `Test.elf` for Spike and Ibex simulations.
 * `run.sh` — Runs the Ibex simulations after `Test.elf` is built. Also handles the build-bug , makes a build compatile with bugs injected
 * `compare.py` — Compares Ibex logs and Spike logs for the current `Test.elf` run. Make sure both logs are freshly generated from the current `Test.elf` run, otherwise you'll get multiple mismatches.
-* `dasm_filter.py` — GTKWave filter script that replaces raw opcodes with instruction names.
-* `ibex_view.gtkw` — Preset view configuration for opening GTKWave to debug.
-* `wave.sh` — Opens GTKWave with the preset view for debugging.
 * `inject_bug.py`- injects a bug in the ibex core rtl(usually alu.sv), logs the bug and makes a duplicate so functioning core can be restored
 * `build_bug.sh` - builds build-bug, run after inject_bug.py its a faulty core used to check for mismatches
+* `gen_flags.md` - flags explorer for Gen.py, also how to run whole flow.
+* `Gen.py` - follows `format.S` to generate new `Test_source.S`, seed is logged in `seeds.log`, currently features arithmetic, logical, load/store, branch and looping instructions
 
 
 
@@ -32,7 +31,7 @@ python3 compare.py --verbose
 
 ### injecting bugs into rtl:
 
-feed of what exactly changed is written to `injected_bugs.log`, alongside a copy is maintained to restore functioning rtl, bugs are made using `if BUG_TEST macro so if parameter BUG=1 is passed takes the buggy rtl. Have the Test.elf ready before injecting bugs
+feed of what exactly changed is written to `injected_bugs.log`, alongside a copy is maintained to restore functioning rtl, bugs are made using `if BUG_TEST macro so if parameter BUG=1 is passed takes the buggy rtl. Have the Test.elf ready before injecting bugs.
 
 ```bash
 

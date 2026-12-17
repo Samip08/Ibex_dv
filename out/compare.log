@@ -1,9 +1,9 @@
-Spike vs Ibex comparison   2026-12-17 12:47:20
+Spike vs Ibex comparison   2026-12-17 21:01:37
 spike log: /home/samip/ibex-ml-dv/out/spike_commits.log
 ibex log : /home/samip/ibex-ml-dv/out/trace_core_00000000.log
 range    : 0x00100080 .. halt store at 0x20008
-Spike 706 instructions, Ibex 706 instructions
-Same instructions : 706
+Spike 291 instructions, Ibex 291 instructions
+Same instructions : 291
 Wrong instructions: 0
 RESULT: MATCH
 

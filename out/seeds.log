@@ -1,0 +1,3 @@
+2026-12-17 18:10:31  --seed 4025948146 --len 200 --ext 0.3
+2026-12-17 20:37:12  --seed 3146802673 --len 200 --ext 0.3 --arith 50 --logic 50 --branch 50 --br-short 80 --br-med 15 --br-long 5
+2026-12-17 21:00:48  --seed 1308020743 --len 200 --ext 0.3 --arith 50 --logic 50 --branch 50 --loop 5 --br-short 80 --br-med 15 --br-long 5

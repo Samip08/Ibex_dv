@@ -1,202 +1,342 @@
-# stress_hazard_test.S -- uint32_t test_body(uint32_t a, uint32_t b)
-# Heavy pipeline & RV32M stress test: deep forwarding chains, load-use into
-# branches and indirect jumps (jalr), mixed-width byte/half/word store-load
-# forwarding with sign/zero extension, signed/unsigned M-extension chains,
-# and multi-loop control flow. Results go to a 160-byte buffer; checksum in a0.
-# Rules: only caller-saved regs (t0-t6, a0-a7), ra/sp/gp/tp untouched, no CSR reads,
-# no misaligned accesses, no compressed instructions, no address-dependent values
-# left in the buffer (so the checksum never changes if the code moves).
+# format.S -- Minimal RISC-V assembly format based on test_body
 
-.option norvc
+.option norvc               # Disable 16-bit compressed instructions
 
-.section .data
-.align 4
+.section .data              # Data section for buffers/variables
+.align 4                    # Align to 2^4 = 16 bytes
 results:
-    .space 160
+    .space 256              # Reserve 256 bytes (64 words)
 
-.section .text
-.globl test_body
+.section .text              # Code section for instructions
+.globl test_body            # Export symbol for external callers
 
 test_body:
-    la   a7, results            # a7 = results buffer base
-    li   a2, 0                  # counters / accumulators
-    li   a3, 0
-    li   a4, 0
-    li   a5, 0
+    la   a7, results        # Load address of buffer into a7
 
-    # ---- A. Deep register forwarding & x0 discard ----
-    li   t0, 0x15
-    addi t1, t0, 0x2a           # dist 1 -> 0x3f (63)
-    xori t2, t1, 0xff           # dist 1 -> 0xffffffc0
-    andi t3, t2, 0x7f           # dist 1 -> 0x40 (64)
-    slli t4, t3, 3              # dist 1 -> 0x200 (512)
-    srli t5, t4, 2              # dist 1 -> 0x80 (128)
-    srai t6, t2, 4              # dist 1 arithmetic right shift -> -4 (0xfffffffc)
-    sw   t1, 0(a7)
-    sw   t3, 4(a7)
-    sw   t5, 8(a7)
-    sw   t6, 12(a7)
+    # seed 1308020743   len 200   ext 0.3
+    li   x5, 0x80000000
+    li   x6, 0x7fffffff
+    li   x7, 0x80000000
+    li   x8, 0x799fcf39
+    li   x9, 0xf272abef
+    li   x10, 0xffffffff
+    li   x11, 0xf2ec5d6c
+    li   x12, 0x45050676
+    li   x13, 0xaf04b99c
+    li   x14, 0xcd2cb65d
+    li   x15, 0x86db093c
+    li   x16, 0x7364c08c
+    li   x18, 0xf42b21da
+    li   x19, 0xc10a6d99
+    li   x20, 0x7fffffff
+    li   x21, 0x72bc34c5
+    li   x22, 0xe164a8b8
+    li   x23, 0x63be8fd1
+    li   x24, 0x7fffffff
+    li   x25, 0x00000001
+    li   x26, 0xc7e2a939
+    li   x27, 0x713b95e6
+    li   x28, 0xcf70f639
+    li   x29, 0x1233d1e8
+    li   x30, 0x5a7b9623
+    li   x31, 0
+    sub  x18, x29, x15
+    bne  x24, x19, .Lbr1
+    beq  x19, x30, .Lbr2
+    slt  x26, x25, x19
+    sltu x5, x28, x16
+    bgeu x25, x26, .Lbr5
+    and  x12, x15, x27
+    bgeu x10, x14, .Lbr7
+    sub  x16, x29, x14
+    bltu x14, x27, .Lbr9
+    sub  x13, x16, x19
+    bltu x18, x14, .Lbr11
+    slt  x19, x26, x14
+    slt  x25, x18, x8
+    slt  x15, x15, x25
+    li   x31, 8
+.Lloop15:
+    bltu x19, x27, .Lbr15
+    bne  x10, x6, .Lbr16
+    addi x31, x31, -1
+    bgtz x31, .Lloop15
+    srl  x21, x14, x11
+    bltu x6, x16, .Lbr18
+    blt  x27, x29, .Lbr19
+    srl  x19, x29, x19
+    bge  x19, x0, .Lbr21
+    beq  x0, x7, .Lbr22
+    add  x19, x7, x19
+    or   x5, x19, x18
+    sltu x13, x20, x9
+    xor  x27, x27, x0
+    bne  x0, x15, .Lbr27
+    add  x5, x13, x27
+    bge  x10, x7, .Lbr29
+    slt  x21, x23, x12
+    slt  x27, x13, x6
+    sltu x5, x8, x7
+    srl  x13, x7, x8
+    or   x5, x13, x20
+    add  x15, x26, x6
+    add  x15, x25, x7
+    sltu x14, x10, x14
+    slt  x14, x6, x6
+    slt  x12, x7, x28
+    bgeu x18, x21, .Lbr40
+    beq  x20, x24, .Lbr41
+    xor  x6, x20, x23
+.Lbr2:
+    sltu x24, x6, x7
+.Lbr18:
+    li   x31, 5
+.Lloop44:
+    or   x19, x21, x9
+    sra  x28, x29, x21
+    sltu x28, x29, x14
+    sll  x23, x6, x28
+    add  x29, x15, x6
+    sltu x28, x22, x12
+.Lbr27:
+    slt  x22, x8, x15
+    and  x24, x12, x22
+    addi x31, x31, -1
+    bgtz x31, .Lloop44
+.Lbr7:
+.Lbr40:
+    slt  x27, x9, x5
+    bgeu x22, x11, .Lbr53
+    slt  x5, x28, x14
+    li   x31, 6
+.Lloop55:
+    bge  x0, x25, .Lbr55
+    sra  x27, x8, x20
+.Lbr5:
+    sub  x28, x16, x30
+    sltu x15, x14, x8
+    xor  x14, x29, x18
+.Lbr55:
+    add  x28, x25, x30
+    addi x31, x31, -1
+    bgtz x31, .Lloop55
+.Lbr21:
+    sub  x25, x13, x16
+    bgeu x15, x30, .Lbr62
+.Lbr53:
+    sub  x16, x12, x13
+.Lbr29:
+    sltu x29, x26, x12
+.Lbr16:
+    or   x28, x20, x7
+    sub  x7, x5, x22
+    or   x27, x25, x0
+    sltu x25, x11, x24
+    bne  x21, x25, .Lbr69
+    sub  x12, x14, x18
+.Lbr11:
+    bltu x11, x7, .Lbr71
+    slt  x8, x25, x9
+.Lbr1:
+    add  x26, x24, x7
+    and  x6, x20, x16
+    bne  x23, x21, .Lbr75
+    add  x18, x7, x11
+    sub  x18, x7, x19
+    bltu x27, x5, .Lbr78
+    add  x26, x7, x28
+    and  x25, x11, x22
+    beq  x8, x11, .Lbr81
+    sltu x19, x11, x18
+    or   x20, x13, x24
+    bgeu x18, x28, .Lbr84
+    bge  x11, x24, .Lbr85
+    bne  x14, x16, .Lbr86
+    bne  x25, x16, .Lbr87
+    sltu x23, x29, x16
+.Lbr86:
+    bgeu x14, x21, .Lbr89
+    sub  x13, x30, x6
+    add  x5, x23, x11
+    bgeu x11, x11, .Lbr92
+    srl  x28, x21, x28
+    sll  x20, x13, x19
+.Lbr78:
+    bgeu x22, x25, .Lbr95
+    sub  x26, x20, x23
+.Lbr62:
+    sra  x11, x5, x16
+.Lbr22:
+    slt  x23, x7, x10
+    bne  x15, x14, .Lbr99
+    bge  x9, x22, .Lbr100
+    and  x15, x30, x30
+.Lbr19:
+    or   x7, x21, x19
+.Lbr84:
+    sltu x5, x22, x29
+    or   x21, x19, x24
+    bne  x30, x8, .Lbr105
+    or   x16, x9, x10
+    bge  x6, x13, .Lbr107
+    sra  x23, x13, x11
+    add  x21, x7, x7
+.Lbr100:
+    sltu x6, x7, x8
+.Lbr75:
+    and  x12, x18, x23
+    li   x31, 5
+.Lloop112:
+    sub  x9, x0, x7
+    blt  x6, x20, .Lbr113
+    addi x31, x31, -1
+    bgtz x31, .Lloop112
+.Lbr15:
+.Lbr81:
+    bge  x0, x15, .Lbr114
+.Lbr89:
+    srl  x14, x0, x10
+.Lbr85:
+.Lbr105:
+    blt  x11, x5, .Lbr116
+.Lbr69:
+    sltu x15, x30, x15
+    bgeu x28, x27, .Lbr118
+    and  x19, x22, x6
+.Lbr92:
+.Lbr113:
+    or   x11, x20, x26
+    sll  x23, x20, x14
+    sub  x18, x30, x14
+.Lbr116:
+    sll  x22, x11, x24
+    sub  x22, x23, x29
+.Lbr114:
+    sub  x30, x6, x27
+    bge  x5, x21, .Lbr126
+.Lbr87:
+    or   x25, x24, x7
+    sub  x8, x14, x11
+    sltu x27, x27, x10
+.Lbr107:
+    sub  x27, x13, x10
+    bge  x15, x18, .Lbr131
+.Lbr9:
+    slt  x13, x28, x16
+    bne  x13, x25, .Lbr133
+    li   x31, 8
+.Lloop134:
+    xor  x30, x24, x23
+.Lbr41:
+    sll  x16, x30, x19
+    addi x31, x31, -1
+    bgtz x31, .Lloop134
+    sub  x14, x12, x9
+.Lbr95:
+    slt  x27, x15, x15
+    sltu x25, x22, x15
+    sltu x10, x8, x24
+    sra  x13, x30, x11
+    srl  x9, x29, x0
+.Lbr99:
+    bne  x6, x18, .Lbr142
+.Lbr71:
+    blt  x16, x12, .Lbr143
+    sltu x11, x7, x13
+    xor  x11, x13, x7
+    li   x31, 2
+.Lloop146:
+    sra  x26, x24, x29
+.Lbr118:
+    and  x9, x7, x5
+    xor  x30, x8, x13
+    beq  x5, x11, .Lbr149
+    addi x31, x31, -1
+    bgtz x31, .Lloop146
+.Lbr142:
+    bgeu x30, x29, .Lbr150
+    srl  x27, x25, x30
+    sub  x23, x29, x23
+.Lbr131:
+    bge  x19, x11, .Lbr153
+    bltu x16, x22, .Lbr154
+    slt  x26, x20, x29
+    sra  x10, x30, x22
+    sltu x5, x19, x15
+    and  x27, x19, x0
+    xor  x15, x12, x14
+    bltu x30, x28, .Lbr160
+    or   x18, x15, x29
+    slt  x15, x15, x21
+    srl  x5, x25, x27
+    sltu x12, x22, x6
+    xor  x22, x12, x11
+    sub  x21, x21, x25
+    xor  x29, x19, x16
+    bge  x19, x25, .Lbr168
+.Lbr149:
+    li   x31, 4
+.Lloop169:
+    sra  x26, x28, x24
+    bne  x22, x6, .Lbr170
+    sltu x10, x28, x18
+    bgeu x9, x11, .Lbr172
+    xor  x10, x10, x14
+    sra  x29, x30, x12
+    sltu x28, x12, x24
+    addi x31, x31, -1
+    bgtz x31, .Lloop169
+    sub  x6, x14, x7
+    sub  x21, x15, x11
+    sltu x22, x15, x6
+    slt  x10, x22, x13
+    sra  x20, x21, x9
+    slt  x13, x10, x11
+.Lbr133:
+    slt  x7, x18, x21
+    slt  x20, x19, x28
+    xor  x14, x28, x23
+    bgeu x6, x14, .Lbr185
+    li   x31, 3
+.Lloop186:
+    slt  x18, x27, x7
+    sub  x15, x30, x14
+    addi x31, x31, -1
+    bgtz x31, .Lloop186
+    sltu x12, x27, x23
+.Lbr143:
+    srl  x7, x13, x7
+.Lbr126:
+    bltu x9, x18, .Lbr190
+    sltu x7, x6, x28
+    sltu x27, x21, x27
+    add  x29, x16, x29
+    li   x31, 4
+.Lloop194:
+    bgeu x8, x20, .Lbr194
+    sub  x16, x29, x19
+    bge  x11, x23, .Lbr196
+.Lbr150:
+    add  x23, x28, x30
+    addi x31, x31, -1
+    bgtz x31, .Lloop194
+    beq  x7, x20, .Lbr198
+    li   x31, 6
+.Lloop199:
+    bltu x23, x12, .Lbr199
+    addi x31, x31, -1
+    bgtz x31, .Lloop199
+.Lbr153:
+.Lbr154:
+.Lbr160:
+.Lbr168:
+.Lbr170:
+.Lbr172:
+.Lbr185:
+.Lbr190:
+.Lbr194:
+.Lbr196:
+.Lbr198:
+.Lbr199:
 
-    li   t0, 3
-    li   t1, 5
-    add  t2, t0, t1             # 8
-    addi a2, a2, 1              # dist 2 gap
-    add  t3, t2, t0             # 11
-    addi a2, a2, 1
-    addi a3, a3, 1              # dist 3 gap
-    sub  t4, t3, t1             # 6
-    addi a2, a2, 1
-    addi a3, a3, 1
-    addi a4, a4, 1              # dist 4 gap
-    add  t5, t4, t2             # 14
-    sw   t2, 16(a7)
-    sw   t3, 20(a7)
-    sw   t4, 24(a7)
-    sw   t5, 28(a7)
-
-    li   t0, 0xdeadbeef
-    addi x0, t0, 123            # x0 write must be ignored
-    xori x0, t0, -1             # another x0 write
-    add  t1, x0, x0             # 0
-    or   t1, t1, x0             # still 0
-    sw   t1, 32(a7)
-
-    # ---- B. Load-use hazards into ALU, store, branch & jump ----
-    li   t0, 0x80000080
-    sw   t0, 36(a7)
-    lw   t1, 36(a7)
-    addi t2, t1, 1              # immediate load-use -> 0x80000081
-    sw   t2, 40(a7)
-
-    lw   t3, 40(a7)
-    beqz t3, .Lbad_branch       # load-use into branch (not taken)
-    addi a2, a2, 1
-    lw   t4, 32(a7)             # 0
-    beqz t4, .Lok_b1            # load-use into branch (taken)
-    j    .Lbad_branch
-.Lok_b1:
-    addi a3, a3, 1
-    sw   a2, 44(a7)
-    sw   a3, 48(a7)
-
-    la   t0, results
-    addi t0, t0, 36
-    sw   t0, 52(a7)
-    lw   t1, 52(a7)
-    lw   t2, 0(t1)              # 0x80000080 via loaded pointer
-    sw   x0, 52(a7)             # wipe pointer before checksum
-    sw   t2, 56(a7)
-
-    # ---- C. Chained signed/unsigned branches ----
-    li   t0, -15
-    li   t1, 15
-    blt  t0, t1, .Lsigned_ok
-    j    .Lbad_branch
-.Lsigned_ok:
-    bltu t0, t1, .Lbad_branch
-    bgeu t0, t1, .Lunsigned_ok
-    j    .Lbad_branch
-.Lunsigned_ok:
-    bne  t0, t1, .Lneq_ok
-    j    .Lbad_branch
-.Lneq_ok:
-    li   t2, 1
-    sw   t2, 60(a7)
-
-    # ---- D. RV32M multiply / divide / remainder chains ----
-    li   t0, -54321
-    li   t1, 987
-    mul  t2, t0, t1
-    addi t3, t2, -7
-    mulh t4, t0, t1
-    mulhu t5, t0, t1
-    mulhsu t6, t0, t1
-    sw   t2, 64(a7)
-    sw   t3, 68(a7)
-    sw   t4, 72(a7)
-    sw   t5, 76(a7)
-    sw   t6, 80(a7)
-
-    div  t2, t0, t1
-    rem  t3, t0, t1
-    divu t4, t0, t1
-    remu t5, t0, t1
-    add  t6, t2, t3
-    sw   t2, 84(a7)
-    sw   t3, 88(a7)
-    sw   t4, 92(a7)
-    sw   t5, 96(a7)
-    sw   t6, 100(a7)
-
-    li   t0, 1000000
-    li   t1, 7
-    div  t2, t0, t1
-    div  t3, t2, t1
-    rem  t4, t3, t1
-    sw   t2, 104(a7)
-    sw   t3, 108(a7)
-    sw   t4, 112(a7)
-
-    # ---- E. Mixed-width stores & loads on same word slot ----
-    li   t0, 0x1234abcd
-    sw   t0, 116(a7)
-    sb   t0, 116(a7)
-    lw   t1, 116(a7)
-    lbu  t2, 116(a7)
-    lb   t3, 116(a7)
-    sh   t0, 120(a7)
-    lhu  t4, 120(a7)
-    lh   t5, 120(a7)
-    sw   t1, 124(a7)
-    sw   t2, 128(a7)
-    sw   t3, 132(a7)
-    sw   t4, 136(a7)
-    sw   t5, 140(a7)
-
-    # ---- F. Loop + load-fed indirect jump (jalr) ----
-    li   t0, 6
-    li   t1, 0
-.Lloop:
-    beqz t0, .Lloop_done
-    addi t2, t0, 3
-    mul  t2, t2, t1
-    xori t2, t2, 0x5a
-    add  t1, t1, t2
-    addi t0, t0, -1
-    j    .Lloop
-.Lloop_done:
-    sw   t1, 144(a7)
-
-    la   t0, .Ltarget_ok
-    sw   t0, 148(a7)
-    lw   t1, 148(a7)
-    sw   x0, 148(a7)
-    jalr t2, 0(t1)
-    li   t3, 0xbadbad
-    sw   t3, 152(a7)
-
-.Ltarget_ok:
-    li   t3, 0x000000a5
-    sw   t3, 152(a7)
-    li   t4, 0x0000005a
-    sw   t4, 156(a7)
-    j    .Lchecksum
-
-.Lbad_branch:
-    li   a0, 0xdead0001
-    jr   ra
-
-.Lchecksum:
-    li   a0, 0
-    mv   t1, a7
-    li   t0, 40
-.Lsum_loop:
-    lw   t2, 0(t1)
-    add  a0, a0, t2
-    slli t3, a0, 5
-    srli t4, a0, 27
-    or   a0, t3, t4
-    addi t1, t1, 4
-    addi t0, t0, -1
-    bnez t0, .Lsum_loop
-    jr   ra
+    jr   ra                 # Return to caller (value in a0)

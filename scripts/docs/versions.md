@@ -1,0 +1,2 @@
+git -C deps/ibex rev-parse HEAD, -C deps/ibex enters the given directory, git rev-parse HEAD, refers to the directory it is in, here it first enters deps/ibex , this is what git refers to, git rev-parse finds the SHA-1 has for the commit we are using.
+it has ibex and spike url along with their particular commit HASH id's, because these are currently work under progress, so to rebuild the running deps directory we need to save commit id's as commits that are not being actively pulled from the sources during building of this project might not align with with newer versions.

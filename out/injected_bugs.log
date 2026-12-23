@@ -180,3 +180,43 @@
   before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
   after : assign div_change_sign = (div_sign_a ^ div_sign_b) | ~div_by_zero_q;
 
+[2026-12-23 21:40:02] RESTORED 2 file(s) to original
+
+[2026-12-23 21:40:02] deps/ibex/rtl/ibex_alu.sv:313 [arith]
+  before: assign bwlogic_and = (operator_i == ALU_AND) | (operator_i == ALU_ANDN);
+  after : assign bwlogic_and = (operator_i == ALU_AND) | (operator_i != ALU_ANDN);
+
+[2026-12-23 21:57:01] RESTORED 2 file(s) to original
+
+[2026-12-23 21:57:01] deps/ibex/rtl/ibex_alu.sv:308 [arith]
+  before: assign bwlogic_or_result  = operand_a_i | bwlogic_operand_b;
+  after : assign bwlogic_or_result  = operand_a_i & bwlogic_operand_b;
+
+[2026-12-23 21:59:59] RESTORED 2 file(s) to original
+
+[2026-12-23 21:59:59] deps/ibex/rtl/ibex_alu.sv:312 [arith]
+  before: assign bwlogic_or  = (operator_i == ALU_OR)  | (operator_i == ALU_ORN);
+  after : assign bwlogic_or  = (operator_i != ALU_OR)  | (operator_i == ALU_ORN);
+
+[2026-12-23 21:59:59] deps/ibex/rtl/ibex_alu.sv:310 [arith]
+  before: assign bwlogic_xor_result = operand_a_i ^ bwlogic_operand_b;
+  after : assign bwlogic_xor_result = operand_a_i | bwlogic_operand_b;
+
+[2026-12-23 21:59:59] deps/ibex/rtl/ibex_load_store_unit.sv:653 [lsu]
+  before: assign lsu_req_done   = (lsu_go | (ls_fsm_cs != IDLE)) & (ls_fsm_ns == IDLE);
+  after : assign lsu_req_done   = (lsu_go | (ls_fsm_cs != IDLE)) | (ls_fsm_ns == IDLE);
+
+[2026-12-23 22:04:35] RESTORED 3 file(s) to original
+
+[2026-12-23 22:04:41] deps/ibex/rtl/ibex_multdiv_fast.sv:169 [arith]
+  before: assign sign_b = signed_mode_i[1] & op_b_i[31];
+  after : assign sign_b = signed_mode_i[1] | op_b_i[31];
+
+[2026-12-23 22:04:42] deps/ibex/rtl/ibex_multdiv_fast.sv:412 [arith]
+  before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
+  after : assign div_change_sign = (div_sign_a | div_sign_b) & ~div_by_zero_q;
+
+[2026-12-23 22:04:42] deps/ibex/rtl/ibex_alu.sv:310 [arith]
+  before: assign bwlogic_xor_result = operand_a_i ^ bwlogic_operand_b;
+  after : assign bwlogic_xor_result = operand_a_i | bwlogic_operand_b;
+

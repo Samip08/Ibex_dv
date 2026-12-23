@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Random ALU + mul/div + load/store + forward branch + bounded loop generator: fills the body of src/format.S and writes src/src/Test_source.S.
+"""Random ALU + mul/div + load/store + forward branch + bounded loop generator, with hazards and mul/div edge operands: fills the body of src/format.S and writes src/src/Test_source.S.
 
-  python3 scripts/Gen.py                                    defaults: 200 instructions, arith/logic/branch = 50/50/50
+  python3 scripts/Gen.py                                    defaults: 500 instructions, arith/logic/branch = 50/50/25
   python3 scripts/Gen.py --arith 70 --logic 30 --branch 10  class knobs (relative weights, 0 turns a class off)
-  python3 scripts/Gen.py --br-short 80 --br-med 15 --br-long 5   how far branches skip: 1-50, 51-100, 101-200
+  python3 scripts/Gen.py --br-short 88 --br-med 8 --br-long 3 --br-xlong 1   branch skips: 1-50, 51-100, 101-200, 201-400
+  python3 scripts/Gen.py --haz 0.8                          chance an operand is a just-written register (default 0.5)
+  python3 scripts/Gen.py --md-edge 0.9                      chance a mul/div gets edge-case operands (default 0.5)
+  python3 scripts/Gen.py --loop-max 150 --loop-iter 20      longest loop body and most iterations (defaults 100, 16)
   python3 scripts/Gen.py --muldiv 40 --mem 0                mul/div and load/store knobs (defaults 20 and 30)
   python3 scripts/Gen.py --loop 0                           no loops (default weight 5)
   python3 scripts/Gen.py --w add=3,beq=4                    per-op weight inside its class (default 1, 0 disables)
@@ -24,12 +27,18 @@ MEM_SIZE = {"lb": 1, "lbu": 1, "sb": 1, "lh": 2, "lhu": 2, "sh": 2, "lw": 4, "sw
 MEM_WORDS = 64                                              # scratch data all loads/stores stay inside (small, so they collide)
 BASE_REG = 30                                               # points at the scratch data: random instructions never touch it
 ALL_OPS = [op for ops in CLASSES.values() for op in ops]
-SKIP = {"short": (1, 50), "med": (51, 100), "long": (101, 200)}   # instructions jumped over when a branch is taken
-EXT = [0, 0xFFFFFFFF, 0x80000000, 0x7FFFFFFF, 1]            # values that break adders/comparators
+SKIP = {"short": (1, 50), "med": (51, 100), "long": (101, 200), "xlong": (201, 400)}   # instructions jumped over when a branch is taken
+EXT = [0, 1, 2, 0xFFFFFFFF, 0xFFFFFFFE, 0x80000000, 0x80000001, 0x7FFFFFFF, 0x7FFFFFFE,
+       0xFFFF0000, 0x0000FFFF, 0xFFFF, 0x8000, 0xFFFF8000, 0x10000, 0xAAAAAAAA, 0x55555555]   # edge values
+MD_PAIRS = [(0x80000000, 0xFFFFFFFF), (0x80000000, 0), (0xFFFFFFFF, 0), (0x7FFFFFFF, 0), (1, 0), (0, 0),   # overflow, divide by zero
+            (0x80000000, 0x80000000), (0xFFFFFFFF, 0xFFFFFFFF), (0x7FFFFFFF, 0x7FFFFFFF),
+            (0xFFFF0000, 0x0000FFFF), (0xFFFF0000, 0xFFFF0000), (0x80000000, 1), (0, 0xFFFFFFFF)]
 LOOP_REG = 31                                               # loop counter: random instructions never write it
-DST = [r for r in range(5, 31) if r not in (17, BASE_REG)]  # never touch ra/sp/gp/tp (x1-x4), a7 (x17, results pointer), BASE_REG or LOOP_REG
-LOOP_ITER = 8                                               # a loop runs 2..LOOP_ITER times
-LOOP_BODY = 10                                              # and holds 2..LOOP_BODY instructions (no nesting)
+ADDR_REG = 29                                               # holds computed addresses for address-dependency hazards
+DST = [r for r in range(5, 29) if r != 17]                  # never touch ra/sp/gp/tp (x1-x4), a7 (x17, results pointer) or x29-x31
+MAX_REACH = 900                                             # words; a branch reaches +-1024, so labels are forced before that
+MAX_BODY_WORDS = 8000                                       # 32 KB of code
+MAX_CYCLES = 80000                                          # worst-case run time, under inject_bug.py's 100000 watchdog
 SRC = [0] + DST                                             # x0 is fine as a source
 ROOT = Path(__file__).resolve().parent.parent
 MARK = re.compile(r"^[ \t]*(?:#|//)[^\n]*(?:your code starts here|\.\.\. body)[^\n]*$", re.M | re.I)   # marker line in format.S, removed and replaced by the body
@@ -37,17 +46,22 @@ MARK = re.compile(r"^[ \t]*(?:#|//)[^\n]*(?:your code starts here|\.\.\. body)[^
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--len", type=int, default=200, help="number of random instructions (default 200)")
+    ap.add_argument("--len", type=int, default=500, help="number of random instructions (default 500)")
     ap.add_argument("--ext", type=float, default=0.3, help="probability a start register gets an extreme value (default 0.3)")
     ap.add_argument("--arith", type=float, default=50, help="weight of add/sub/slt/sltu (default 50)")
     ap.add_argument("--logic", type=float, default=50, help="weight of and/or/xor/shifts (default 50)")
-    ap.add_argument("--branch", type=float, default=50, help="weight of forward branches (default 50)")
+    ap.add_argument("--branch", type=float, default=25, help="weight of forward branches (default 25)")
     ap.add_argument("--muldiv", type=float, default=20, help="weight of mul/div/rem (default 20)")
     ap.add_argument("--mem", type=float, default=30, help="weight of loads/stores (default 30)")
     ap.add_argument("--loop", type=float, default=5, help="weight of starting a loop (default 5)")
-    ap.add_argument("--br-short", type=float, default=80, help="weight of skipping 1-50 (default 80)")
-    ap.add_argument("--br-med", type=float, default=15, help="weight of skipping 51-100 (default 15)")
-    ap.add_argument("--br-long", type=float, default=5, help="weight of skipping 101-200 (default 5)")
+    ap.add_argument("--br-short", type=float, default=88, help="weight of skipping 1-50 (default 88)")
+    ap.add_argument("--br-med", type=float, default=8, help="weight of skipping 51-100 (default 8)")
+    ap.add_argument("--br-long", type=float, default=3, help="weight of skipping 101-200 (default 3)")
+    ap.add_argument("--br-xlong", type=float, default=1, help="weight of skipping 201-400 (default 1)")
+    ap.add_argument("--haz", type=float, default=0.5, help="probability of a data/address hazard (default 0.5)")
+    ap.add_argument("--md-edge", type=float, default=0.5, help="probability a mul/div gets edge operands (default 0.5)")
+    ap.add_argument("--loop-max", type=int, default=100, help="longest loop body in instructions (default 100)")
+    ap.add_argument("--loop-iter", type=int, default=16, help="most iterations of a loop (default 16)")
     ap.add_argument("--w", default=None, help="per-op weights inside a class, e.g. add=3,beq=4")
     ap.add_argument("--seed", type=int, default=None, help="seed (random if omitted)")
     ap.add_argument("--template", type=Path, default=ROOT / "src/format.S")
@@ -63,13 +77,16 @@ def main():
             op_w[op] = float(w)
 
     class_w = {c: getattr(a, c) if any(op_w[o] for o in ops) else 0 for c, ops in CLASSES.items()}
-    skip_w = [a.br_short, a.br_med, a.br_long]
+    skip_w = [a.br_short, a.br_med, a.br_long, a.br_xlong]
     if min(*class_w.values(), a.loop, *skip_w, *op_w.values()) < 0:
         sys.exit("ERROR: weights cannot be negative")
     if not sum(class_w.values()):
         sys.exit("ERROR: every class is turned off")
     if class_w["branch"] and not sum(skip_w):
-        sys.exit("ERROR: --br-short, --br-med and --br-long are all 0")
+        sys.exit("ERROR: --br-short, --br-med, --br-long and --br-xlong are all 0")
+
+    if a.loop_max < 2 or a.loop_iter < 2:
+        sys.exit("ERROR: --loop-max and --loop-iter must be at least 2")
 
     if a.seed is None:
         a.seed = random.randrange(2**32)
@@ -86,37 +103,106 @@ def main():
     body += [f"    .word {w:#010x}" for w in words]
     body += ["    .popsection", f"    la   x{BASE_REG}, .Lscratch"]
     body.append(f"    li   x{LOOP_REG}, 0")                   # so jumping into a loop body just falls out of it
-    labels = {}                                             # instruction index -> labels placed before it
+    labels = {}                                             # instruction index -> [(label, word of the branch)]
     names, weights = list(class_w), list(class_w.values())
-    loop_end = loop_name = None
+    recent = []                                             # last two registers written
+    last_off = None                                         # offset of the last store
+    loop = None                                             # open loop: end, name, start word, li line, start cycles, continues
+    words_out = cycles = 0                                  # code size so far and worst-case run time
+
+    def emit(text, size=1, cost=1):
+        nonlocal words_out, cycles
+        body.append(f"    {text}")
+        words_out += size
+        cycles += cost
+
+    def src():
+        if recent and rng.random() < a.haz:
+            return recent[-1] if rng.random() < 0.75 else recent[0]
+        return rng.choice(SRC)
+
+    def dst():
+        if recent and rng.random() < a.haz / 4:             # write-after-write
+            return recent[-1]
+        return rng.choice(DST)
+
+    def wrote(r):
+        recent.append(r)
+        del recent[:-2]
+
     for i in range(a.len):
-        for name in labels.pop(i, []):
-            body.append(f"{name}:")
-        if loop_end is None and rng.random() * (sum(weights) + a.loop) < a.loop:
-            loop_end, loop_name = min(i + rng.randint(2, LOOP_BODY), a.len), f".Lloop{i}"
-            body.append(f"    li   x{LOOP_REG}, {rng.randint(2, LOOP_ITER)}")
-            body.append(f"{loop_name}:")
+        # place labels that are due, or that are about to go out of branch range
+        for target in sorted(labels):
+            for name, at in labels[target][:]:
+                if target <= i or words_out - at >= MAX_REACH:
+                    body.append(f"{name}:")
+                    labels[target].remove((name, at))
+        if loop is None and cycles < MAX_CYCLES // 2 and rng.random() * (sum(weights) + a.loop) < a.loop:
+            n = rng.randint(2, a.loop_iter)
+            emit(f"li   x{LOOP_REG}, {n}", 2, 2)
+            loop = dict(end=min(i + rng.randint(2, a.loop_max), a.len), name=f".Lloop{i}", word=words_out,
+                        li=len(body) - 1, n=n, cycles=cycles, cont=[])
+            body.append(f"{loop['name']}:")
         cls = rng.choices(names, weights=weights)[0]
         op = rng.choices(CLASSES[cls], weights=[op_w[o] for o in CLASSES[cls]])[0]
         if cls == "branch":
             lo, hi = SKIP[rng.choices(list(SKIP), weights=skip_w)[0]]
             target = min(i + 1 + rng.randint(lo, hi), a.len)  # always forward, never past the end of the body
             name = f".Lbr{i}"
-            labels.setdefault(target, []).append(name)
-            body.append(f"    {op:<4} x{rng.choice(SRC)}, x{rng.choice(SRC)}, {name}")
+            if loop and target >= loop["end"]:              # never leave a loop early: jump to its counter update
+                loop["cont"].append(name)
+            else:
+                labels.setdefault(target, []).append((name, words_out))
+            emit(f"{op:<4} x{src()}, x{src()}, {name}", 1, 3)
         elif cls == "mem":
             size = MEM_SIZE[op]
+            store = op[0] == "s"
             off = rng.randrange(0, MEM_WORDS * 4, size)     # aligned and inside the scratch data
-            reg = rng.choice(SRC if op[0] == "s" else DST)
-            body.append(f"    {op:<4} x{reg}, {off}(x{BASE_REG})")
+            base = BASE_REG
+            if recent and rng.random() < a.haz / 3:         # address depends on the previous result
+                emit(f"andi x{ADDR_REG}, x{recent[-1]}, {MEM_WORDS * 4 - size}")   # mask keeps it aligned and in range
+                emit(f"add  x{ADDR_REG}, x{ADDR_REG}, x{BASE_REG}")
+                base, off = ADDR_REG, 0
+            elif not store and last_off is not None and rng.random() < a.haz:
+                off = last_off - last_off % size            # read back what was just stored
+            reg = src() if store else dst()
+            emit(f"{op:<4} x{reg}, {off}(x{base})", 1, 4)
+            if store:
+                last_off = off if base == BASE_REG else None
+            else:
+                wrote(reg)
+        elif cls == "muldiv":
+            if rng.random() < a.md_edge:
+                rs1, rs2 = rng.sample(DST, 2)
+                v1, v2 = rng.choice(MD_PAIRS) if rng.random() < 0.5 else (rng.choice(EXT), rng.choice(EXT))
+                emit(f"li   x{rs1}, {v1:#010x}", 2, 2)
+                emit(f"li   x{rs2}, {v2:#010x}", 2, 2)
+            else:
+                rs1, rs2 = src(), src()
+            rd = dst()
+            emit(f"{op:<4} x{rd}, x{rs1}, x{rs2}", 1, 5 if op.startswith("mul") else 40)
+            wrote(rd)
         else:
-            body.append(f"    {op:<4} x{rng.choice(DST)}, x{rng.choice(SRC)}, x{rng.choice(SRC)}")
-        if loop_end == i + 1:
-            body.append(f"    addi x{LOOP_REG}, x{LOOP_REG}, -1")
-            body.append(f"    bgtz x{LOOP_REG}, {loop_name}")        # the only backward jump
-            loop_end = None
-    for name in labels.pop(a.len, []):
-        body.append(f"{name}:")
+            rs1, rs2, rd = src(), src(), dst()
+            emit(f"{op:<4} x{rd}, x{rs1}, x{rs2}")
+            wrote(rd)
+        if loop:
+            cost = cycles - loop["cycles"] + 4              # one pass, including counter update and branch back
+            too_slow = loop["cycles"] + 2 * cost >= MAX_CYCLES * 3 // 4
+            if loop["end"] == i + 1 or words_out - loop["word"] >= MAX_REACH or too_slow:
+                for name in loop["cont"]:
+                    body.append(f"{name}:")
+                emit(f"addi x{LOOP_REG}, x{LOOP_REG}, -1")
+                emit(f"bgtz x{LOOP_REG}, {loop['name']}", 1, 3)     # the only backward jump
+                n = max(2, min(loop["n"], (MAX_CYCLES * 3 // 4 - loop["cycles"]) // cost))
+                body[loop["li"]] = f"    li   x{LOOP_REG}, {n}"
+                cycles = loop["cycles"] + n * cost
+                loop = None
+    for target in sorted(labels):
+        for name, _ in labels[target]:
+            body.append(f"{name}:")
+    if words_out > MAX_BODY_WORDS or cycles > MAX_CYCLES:
+        sys.exit(f"ERROR: program too big ({words_out} words, {cycles} worst-case cycles), lower --len")
 
     if not a.template.exists():
         alt = a.template.with_suffix(".s")
@@ -135,7 +221,8 @@ def main():
     log = ROOT / "out/seeds.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     opts = (f"--seed {a.seed} --len {a.len} --ext {a.ext} --arith {a.arith:g} --logic {a.logic:g} --branch {a.branch:g} --muldiv {a.muldiv:g} --mem {a.mem:g} --loop {a.loop:g}"
-            f" --br-short {a.br_short:g} --br-med {a.br_med:g} --br-long {a.br_long:g}") + (f" --w {a.w}" if a.w else "")
+            f" --br-short {a.br_short:g} --br-med {a.br_med:g} --br-long {a.br_long:g} --br-xlong {a.br_xlong:g}"
+            f" --haz {a.haz:g} --md-edge {a.md_edge:g} --loop-max {a.loop_max} --loop-iter {a.loop_iter}") + (f" --w {a.w}" if a.w else "")
     with log.open("a") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {opts}\n")
     print(f"logged to {log}")

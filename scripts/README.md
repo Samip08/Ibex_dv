@@ -90,3 +90,11 @@ python3 scripts/inject_bug.py --restore
 python3 scripts/run_batch.py --n 500 --workers 8 --batch-seed 1    # must print MATCH 500
 
 ```
+
+for multiple bugs
+
+```bash
+
+BUG=1 python3 scripts/run_batch.py --n 500 --workers 8 --bugs 3 --batch-seed 3 --sim-timeout 10 --prune-pass
+
+```

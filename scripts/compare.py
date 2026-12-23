@@ -76,6 +76,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--spike", type=Path, default=root / "out/spike_commits.log")
     ap.add_argument("--ibex", type=Path, default=root / "out/trace_core_00000000.log")
+    ap.add_argument("--report", type=Path, default=report, help="where to write the full report (default out/compare.log)")
     ap.add_argument("--start-pc", type=lambda v: int(v, 16), default=0x00100080,
                     help="hex PC where both runs are aligned (default: reset vector 100080)")
     ap.add_argument("--halt-addr", type=lambda v: int(v, 16), default=0x20008,
@@ -109,14 +110,14 @@ def main():
     flat = lambda bl: [ln for blk in bl for ln in blk]
     full = head + pre + flat(blocks) + post
 
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text("\n".join(full) + "\n")           # written on EVERY run
+    a.report.parent.mkdir(parents=True, exist_ok=True)
+    a.report.write_text("\n".join(full) + "\n")           # written on EVERY run
     print("\n".join(head))                              # screen: summary only, details are in the log
     if bad:
         print(f"{len(bad)} mismatches (first at #{bad[0][0]}, PC {bad[0][1][0]:#010x})")
     if early:
         print("\n".join(post))
-    print(f"full details in log: {report}")
+    print(f"full details in log: {a.report}")
     sys.exit(0 if verdict == "MATCH" else 1)
 
 if __name__ == "__main__":

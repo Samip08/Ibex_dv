@@ -1,9 +1,304 @@
-Spike vs Ibex comparison   2026-12-17 21:01:37
+Spike vs Ibex comparison   2026-12-23 12:09:56
 spike log: /home/samip/ibex-ml-dv/out/spike_commits.log
 ibex log : /home/samip/ibex-ml-dv/out/trace_core_00000000.log
 range    : 0x00100080 .. halt store at 0x20008
 Spike 291 instructions, Ibex 291 instructions
-Same instructions : 291
-Wrong instructions: 0
-RESULT: MATCH
+Same instructions : 255
+Wrong instructions: 36
+RESULT: MISMATCH
+
+Instructions just before the first mismatch (both agree):
+    0x001006ec  sub     s1, zero, t2
+    0x001006f0  blt     t1, s4, pc + 36
+    0x00100714  or      a1, s4, s10
+
+MISMATCHED INSTRUCTIONS (after the first one, many are usually fallout):
+
+#122  PC 0x00100718   differs in: reg
+  spike: insn 0x00ea1bb3   sll     s7, s4, a4
+         reg write: x23=0xe0000000   mem: -
+         registers/memory: x23 0xe0000000
+  ibex : insn 0x00ea1bb3   sll	x23,x20,x14
+         reg write: x23=0xffffffff   mem: -
+         registers/memory: x20:0x7fffffff x14:0xcd2cb65d x23=0xffffffff
+
+#124  PC 0x00100720   differs in: reg
+  spike: insn 0x01859b33   sll     s6, a1, s8
+         reg write: x22=0x80000000   mem: -
+         registers/memory: x22 0x80000000
+  ibex : insn 0x01859b33   sll	x22,x11,x24
+         reg write: x22=0xffffffff   mem: -
+         registers/memory: x11:0xffffffff x24:0x7fffffff x22=0xffffffff
+
+#125  PC 0x00100724   differs in: reg
+  spike: insn 0x41db8b33   sub     s6, s7, t4
+         reg write: x22=0xcdcc2e18   mem: -
+         registers/memory: x22 0xcdcc2e18
+  ibex : insn 0x41db8b33   sub	x22,x23,x29
+         reg write: x22=0xedcc2e17   mem: -
+         registers/memory: x23:0xffffffff x29:0x1233d1e8 x22=0xedcc2e17
+
+#137  PC 0x00100838   differs in: reg
+  spike: insn 0x017e4733   xor     a4, t3, s7
+         reg write: x14=0x2f70f639   mem: -
+         registers/memory: x14 0x2f70f639
+  ibex : insn 0x017e4733   xor	x14,x28,x23
+         reg write: x14=0x308f09c6   mem: -
+         registers/memory: x28:0xcf70f639 x23:0xffffffff x14=0x308f09c6
+
+#204  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#206  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#208  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#210  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xfffffff0   mem: -
+         registers/memory: x10 0xfffffff0
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#212  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#214  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#216  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#218  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xffffff00   mem: -
+         registers/memory: x10 0xffffff00
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#220  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#222  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#224  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#226  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xfffff000   mem: -
+         registers/memory: x10 0xfffff000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#228  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#230  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#232  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#234  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xffff0000   mem: -
+         registers/memory: x10 0xffff0000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#236  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#238  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#240  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#242  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xfff00000   mem: -
+         registers/memory: x10 0xfff00000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#244  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#246  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#248  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#250  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xff000000   mem: -
+         registers/memory: x10 0xff000000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#252  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#254  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#256  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#258  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0xf0000000   mem: -
+         registers/memory: x10 0xf0000000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
+
+#260  PC 0x001000c0   differs in: reg
+  spike: insn 0x01c55793   srli    a5, a0, 28
+         reg write: x15=0x0000000f   mem: -
+         registers/memory: x15 0x0000000f
+  ibex : insn 0x01c55793   srli	x15,x10,0x1c
+         reg write: x15=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x15=0xffffffff
+
+#262  PC 0x001000e0   differs in: reg
+  spike: insn 0x03778793   addi    a5, a5, 55
+         reg write: x15=0x00000046   mem: -
+         registers/memory: x15 0x00000046
+  ibex : insn 0x03778793   addi	x15,x15,55
+         reg write: x15=0x00000036   mem: -
+         registers/memory: x15:0xffffffff x15=0x00000036
+
+#264  PC 0x001000cc   differs in: mem
+  spike: insn 0x00f6a023   sw      a5, 0(a3)
+         reg write: -   mem: @0x00020000 data=0x00000046
+         registers/memory: mem 0x00020000 0x00000046
+  ibex : insn 0x00f6a023   sw	x15,0(x13)
+         reg write: -   mem: @0x00020000 data=0x00000036
+         registers/memory: x13:0x00020000 x15:0x00000036 PA:0x00020000 store:0x00000036
+
+#266  PC 0x001000d4   differs in: reg
+  spike: insn 0x00451513   slli    a0, a0, 4
+         reg write: x10=0x00000000   mem: -
+         registers/memory: x10 0x00000000
+  ibex : insn 0x00451513   slli	x10,x10,0x4
+         reg write: x10=0xffffffff   mem: -
+         registers/memory: x10:0xffffffff x10=0xffffffff
 

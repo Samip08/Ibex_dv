@@ -46,3 +46,45 @@
 
 [2026-12-17 12:46:47] RESTORED 1 file(s) to original
 
+[2026-12-23 09:09:24] deps/ibex/rtl/ibex_alu.sv:99
+  before: assign adder_result_ext_o = $unsigned(adder_in_a) + $unsigned(adder_in_b);
+  after : assign adder_result_ext_o = $unsigned(adder_in_a) - $unsigned(adder_in_b);
+
+[2026-12-23 09:39:52] RESTORED 1 file(s) to original
+
+[2026-12-23 09:40:04] deps/ibex/rtl/ibex_load_store_unit.sv:735
+  before: assign all_resp        = data_rvalid_i | pmp_err_q;
+  after : assign all_resp        = data_rvalid_i & pmp_err_q;
+
+[2026-12-23 12:01:51] RESTORED 1 file(s) to original
+
+[2026-12-23 12:02:05] deps/ibex/rtl/ibex_load_store_unit.sv:735
+  before: assign all_resp        = data_rvalid_i | pmp_err_q;
+  after : assign all_resp        = data_rvalid_i & pmp_err_q;
+
+[2026-12-23 12:04:17] RESTORED 1 file(s) to original
+
+[2026-12-23 12:08:13] deps/ibex/rtl/ibex_alu.sv:250
+  before: assign shift_arith  = (operator_i == ALU_SRA);
+  after : assign shift_arith  = (operator_i != ALU_SRA);
+
+[2026-12-23 12:27:14] RESTORED 1 file(s) to original
+
+[2026-12-23 12:27:14] deps/ibex/rtl/ibex_alu.sv:99
+  before: assign adder_result_ext_o = $unsigned(adder_in_a) + $unsigned(adder_in_b);
+  after : assign adder_result_ext_o = $unsigned(adder_in_a) - $unsigned(adder_in_b);
+
+[2026-12-23 12:27:14] deps/ibex/rtl/ibex_load_store_unit.sv:735
+  before: assign all_resp        = data_rvalid_i | pmp_err_q;
+  after : assign all_resp        = data_rvalid_i & pmp_err_q;
+
+[2026-12-23 12:27:14] deps/ibex/rtl/ibex_multdiv_fast.sv:407
+  before: assign div_sign_b      = op_b_i[31] & signed_mode_i[1];
+  after : assign div_sign_b      = op_b_i[31] | signed_mode_i[1];
+
+[2026-12-23 12:29:40] RESTORED 3 file(s) to original
+
+[2026-12-23 12:29:40] deps/ibex/rtl/ibex_multdiv_fast.sv:408
+  before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
+  after : assign div_change_sign = (div_sign_a ^ div_sign_b) | ~div_by_zero_q;
+

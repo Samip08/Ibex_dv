@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Random ALU + forward branch + bounded loop generator: fills the body of src/format.S and writes src/src/Test_source.S.
+"""Random ALU + mul/div + load/store + forward branch + bounded loop generator: fills the body of src/format.S and writes src/src/Test_source.S.
 
   python3 scripts/Gen.py                                    defaults: 200 instructions, arith/logic/branch = 50/50/50
   python3 scripts/Gen.py --arith 70 --logic 30 --branch 10  class knobs (relative weights, 0 turns a class off)
   python3 scripts/Gen.py --br-short 80 --br-med 15 --br-long 5   how far branches skip: 1-50, 51-100, 101-200
+  python3 scripts/Gen.py --muldiv 40 --mem 0                mul/div and load/store knobs (defaults 20 and 30)
   python3 scripts/Gen.py --loop 0                           no loops (default weight 5)
   python3 scripts/Gen.py --w add=3,beq=4                    per-op weight inside its class (default 1, 0 disables)
   python3 scripts/Gen.py --seed 42                          reproduce (use the same knobs, see out/seeds.log)
@@ -16,12 +17,17 @@ CLASSES = {
     "arith":  ["add", "sub", "slt", "sltu"],
     "logic":  ["and", "or", "xor", "sll", "srl", "sra"],
     "branch": ["beq", "bne", "blt", "bge", "bltu", "bgeu"],
+    "muldiv": ["mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu"],
+    "mem":    ["lb", "lbu", "lh", "lhu", "lw", "sb", "sh", "sw"],
 }
+MEM_SIZE = {"lb": 1, "lbu": 1, "sb": 1, "lh": 2, "lhu": 2, "sh": 2, "lw": 4, "sw": 4}
+MEM_WORDS = 64                                              # scratch data all loads/stores stay inside (small, so they collide)
+BASE_REG = 30                                               # points at the scratch data: random instructions never touch it
 ALL_OPS = [op for ops in CLASSES.values() for op in ops]
 SKIP = {"short": (1, 50), "med": (51, 100), "long": (101, 200)}   # instructions jumped over when a branch is taken
 EXT = [0, 0xFFFFFFFF, 0x80000000, 0x7FFFFFFF, 1]            # values that break adders/comparators
 LOOP_REG = 31                                               # loop counter: random instructions never write it
-DST = [r for r in range(5, 31) if r != 17]                  # never touch ra/sp/gp/tp (x1-x4), a7 (x17, results pointer) or LOOP_REG
+DST = [r for r in range(5, 31) if r not in (17, BASE_REG)]  # never touch ra/sp/gp/tp (x1-x4), a7 (x17, results pointer), BASE_REG or LOOP_REG
 LOOP_ITER = 8                                               # a loop runs 2..LOOP_ITER times
 LOOP_BODY = 10                                              # and holds 2..LOOP_BODY instructions (no nesting)
 SRC = [0] + DST                                             # x0 is fine as a source
@@ -36,6 +42,8 @@ def main():
     ap.add_argument("--arith", type=float, default=50, help="weight of add/sub/slt/sltu (default 50)")
     ap.add_argument("--logic", type=float, default=50, help="weight of and/or/xor/shifts (default 50)")
     ap.add_argument("--branch", type=float, default=50, help="weight of forward branches (default 50)")
+    ap.add_argument("--muldiv", type=float, default=20, help="weight of mul/div/rem (default 20)")
+    ap.add_argument("--mem", type=float, default=30, help="weight of loads/stores (default 30)")
     ap.add_argument("--loop", type=float, default=5, help="weight of starting a loop (default 5)")
     ap.add_argument("--br-short", type=float, default=80, help="weight of skipping 1-50 (default 80)")
     ap.add_argument("--br-med", type=float, default=15, help="weight of skipping 51-100 (default 15)")
@@ -73,6 +81,10 @@ def main():
         v = rng.choice(EXT) if rng.random() < a.ext else rng.getrandbits(32)
         body.append(f"    li   x{r}, {v:#010x}")
 
+    words = [rng.choice(EXT) if rng.random() < a.ext else rng.getrandbits(32) for _ in range(MEM_WORDS)]
+    body += ["    .pushsection .data", "    .balign 4", ".Lscratch:"]
+    body += [f"    .word {w:#010x}" for w in words]
+    body += ["    .popsection", f"    la   x{BASE_REG}, .Lscratch"]
     body.append(f"    li   x{LOOP_REG}, 0")                   # so jumping into a loop body just falls out of it
     labels = {}                                             # instruction index -> labels placed before it
     names, weights = list(class_w), list(class_w.values())
@@ -92,6 +104,11 @@ def main():
             name = f".Lbr{i}"
             labels.setdefault(target, []).append(name)
             body.append(f"    {op:<4} x{rng.choice(SRC)}, x{rng.choice(SRC)}, {name}")
+        elif cls == "mem":
+            size = MEM_SIZE[op]
+            off = rng.randrange(0, MEM_WORDS * 4, size)     # aligned and inside the scratch data
+            reg = rng.choice(SRC if op[0] == "s" else DST)
+            body.append(f"    {op:<4} x{reg}, {off}(x{BASE_REG})")
         else:
             body.append(f"    {op:<4} x{rng.choice(DST)}, x{rng.choice(SRC)}, x{rng.choice(SRC)}")
         if loop_end == i + 1:
@@ -117,7 +134,7 @@ def main():
     # append (never overwrite) one line per run, so any program can be regenerated later
     log = ROOT / "out/seeds.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    opts = (f"--seed {a.seed} --len {a.len} --ext {a.ext} --arith {a.arith:g} --logic {a.logic:g} --branch {a.branch:g} --loop {a.loop:g}"
+    opts = (f"--seed {a.seed} --len {a.len} --ext {a.ext} --arith {a.arith:g} --logic {a.logic:g} --branch {a.branch:g} --muldiv {a.muldiv:g} --mem {a.mem:g} --loop {a.loop:g}"
             f" --br-short {a.br_short:g} --br-med {a.br_med:g} --br-long {a.br_long:g}") + (f" --w {a.w}" if a.w else "")
     with log.open("a") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {opts}\n")

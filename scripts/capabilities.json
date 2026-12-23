@@ -1,0 +1,58 @@
+{
+  "_about": "The level the whole project works at. 'generator' = what scripts/Gen.py can emit. 'bugs' = which RTL inject_bug.py may break. When Gen.py learns a new class, set it enabled here and its RTL files become eligible for bugs. inject_bug.py warns if this file and Gen.py's CLASSES disagree.",
+
+  "generator": {
+    "arith":   {"enabled": true,  "ops": ["add", "sub", "slt", "sltu"]},
+    "logic":   {"enabled": true,  "ops": ["and", "or", "xor", "sll", "srl", "sra"]},
+    "branch":  {"enabled": true,  "ops": ["beq", "bne", "blt", "bge", "bltu", "bgeu"],
+                "note": "forward skips, plus the one bounded backward loop branch"},
+    "muldiv":  {"enabled": true,  "ops": ["mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu"]},
+    "mem":     {"enabled": true,  "ops": ["lb", "lbu", "lh", "lhu", "lw", "sb", "sh", "sw"],
+                "note": "aligned only, inside a 64-word scratch area addressed through x30"},
+    "imm_alu": {"enabled": false, "ops": ["addi", "andi", "ori", "xori", "slti", "sltiu", "slli", "srli", "srai"],
+                "note": "not generated yet; addi appears only inside li, la and the loop counter"},
+    "jump":    {"enabled": false, "ops": ["jal", "jalr"], "note": "not generated yet"},
+    "csr":     {"enabled": false, "ops": ["csrrw", "csrrs", "csrrc"], "note": "not generated yet"}
+  },
+
+  "not_generated": [
+    "compressed instructions (the build is rv32im, no C)",
+    "misaligned loads and stores",
+    "interrupts, ecall, ebreak, fence",
+    "bus wait states and instruction-fetch stalls (need the Phase 4 driver)"
+  ],
+
+  "bugs": {
+    "rtl_files": {
+      "arith":   ["ibex_alu.sv"],
+      "logic":   ["ibex_alu.sv"],
+      "branch":  ["ibex_alu.sv", "ibex_ex_block.sv"],
+      "muldiv":  ["ibex_multdiv_fast.sv", "ibex_ex_block.sv"],
+      "mem":     ["ibex_load_store_unit.sv"],
+      "imm_alu": ["ibex_alu.sv"],
+      "jump":    ["ibex_if_stage.sv", "ibex_ex_block.sv"],
+      "csr":     ["ibex_cs_registers.sv"]
+    },
+
+    "deny": [
+      {"regex": "sva_|fcov_",
+       "why": "assertion and functional-coverage helper signals, they never change behaviour"},
+      {"regex": "cheri",
+       "why": "CHERIoT is not built"},
+      {"regex": "intg|ecc|scrambl|lockstep|alert|secure",
+       "why": "integrity and security features are off"},
+      {"regex": "pmp",
+       "why": "no PMP in this configuration"},
+      {"regex": "_err|err_",
+       "why": "bus and access error paths: the simulated memory never raises an error"},
+      {"regex": "busy|wfi",
+       "why": "sleep and clock-gating status, not visible in the trace"},
+      {"regex": "fetch_enable|icache|debug|dbg|depc|dcsr|trigger|nmi|irq|interrupt",
+       "why": "debug, interrupts and cache are off or never driven"},
+      {"regex": "misalign|split_|addr_last|addr_incr",
+       "why": "Gen.py only produces aligned accesses, so the split-access path never runs"},
+      {"regex": "adder_result_ext_o|bt_alu_result",
+       "why": "the main adder and the branch-target adder serve every instruction including startup code: a bug there fails at the same early instruction in every program"}
+    ]
+  }
+}

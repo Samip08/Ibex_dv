@@ -59,8 +59,28 @@ def tail(path, n=300):
         return ""
 
 
+def clean_common(batch):
+    """The shared objects in src/common (crt0.o ...) are not per-run: clear them so the next run rebuilds them with this --arch."""
+    subprocess.run(["make", "-f", str(MAKEFILE), "clean"], cwd=batch, env=tool_env(), capture_output=True)
+
+
+def probe(batch, a, gen_args, count=20):
+    """Run up to count programs on the fresh buggy build. -> True at the first MISMATCH."""
+    clean_common(batch)
+    d = batch / "probe"
+    for i in range(count):
+        r = run_job(dict(id=f"p{i}", seed=random.randrange(2**32), dir=str(d), gen_args=gen_args, arch=a.arch,
+                         t_build=a.build_timeout, t_sim=a.sim_timeout, t_spike=a.spike_timeout))
+        shutil.rmtree(d)
+        if r["status"] == "MISMATCH":
+            return True
+        if r["status"] in ("GEN_FAIL", "BUILD_FAIL", "SPIKE_FAIL", "COMPARE_ERROR"):
+            sys.exit(f"ERROR: probe run failed with {r['status']}: {r['why']}")
+    return False
+
+
 def setup_bug(n, batch):
-    """Restore the RTL, inject n bugs, build the buggy simulator. Any failure stops the batch."""
+    """Restore the RTL, inject n bugs, build the buggy simulator. Any failure stops the batch. -> the new log text"""
     env = tool_env()
 
     def step(cmd):
@@ -76,6 +96,7 @@ def setup_bug(n, batch):
     new = BUG_LOG.read_bytes()[start:] if BUG_LOG.exists() else b""
     (batch / "injected_bugs.log").write_bytes(new)
     step([str(BUILD_BUG)])
+    return new.decode(errors="replace")
 
 
 def run_job(j):
@@ -160,6 +181,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--n", type=int, default=100, help="number of programs (default 100)")
     ap.add_argument("--bugs", type=int, default=1, help="BUG=1 only: number of bugs to inject (default 1)")
+    ap.add_argument("--tries", type=int, default=10, help="BUG=1 only: bugs to try before giving up on a visible one (default 10)")
     ap.add_argument("--workers", type=int, default=4, help="runs at the same time (default 4)")
     ap.add_argument("--batch-seed", type=int, default=None, help="seeds the per-run seeds, so a whole batch can be repeated")
     ap.add_argument("--arch", default=os.environ.get("ARCH", "rv32im_zicsr"), help="-march for the build (default rv32im_zicsr, like build.sh)")
@@ -195,10 +217,19 @@ def main():
         f"{' -- ' + ' '.join(gen_args) if gen_args else ''}\n")
 
     if bug:
-        setup_bug(a.bugs, batch)
+        for attempt in range(1, a.tries + 1):
+            entry = setup_bug(a.bugs, batch)
+            print(f"checking that the tests can see the bug (try {attempt}/{a.tries}) ...", flush=True)
+            if probe(batch, a, gen_args):
+                print("bug is visible, starting the batch")
+                break
+            print("20 programs all matched: discarding this bug (saved in missed_bugs.log)")
+            with open(batch / "missed_bugs.log", "a") as f:
+                f.write(entry)
+        else:
+            sys.exit(f"ERROR: no visible bug in {a.tries} tries, see {batch / 'missed_bugs.log'}")
 
-    # the shared objects in src/common (crt0.o ...) are not per-run; clear them so run 0000 rebuilds them with this --arch
-    subprocess.run(["make", "-f", str(MAKEFILE), "clean"], cwd=batch, env=tool_env(), capture_output=True)
+    clean_common(batch)
 
     jobs = [dict(id=f"{i:04d}", seed=s, dir=str(batch / f"{i:04d}"), gen_args=gen_args, arch=a.arch,
                  t_build=a.build_timeout, t_sim=a.sim_timeout, t_spike=a.spike_timeout) for i, s in enumerate(seeds)]
@@ -243,7 +274,6 @@ def main():
     print(f"programs: {len(results)}   workers: {a.workers}   wall: {wall:.1f}s   ({len(results) / wall:.2f} programs/s)")
     print("status  : " + "   ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     if bad:
-        print("not MATCH: " + ", ".join(f"{r['id']} ({r['status']})" for r in bad[:10]) + (" ..." if len(bad) > 10 else ""))
         print("details  : <batch>/<id>/compare.log (mismatch) or result.json (anything else)")
     sys.exit(1 if bad else 0)
 

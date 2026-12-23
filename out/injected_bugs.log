@@ -88,3 +88,95 @@
   before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
   after : assign div_change_sign = (div_sign_a ^ div_sign_b) | ~div_by_zero_q;
 
+[2026-12-23 12:42:13] RESTORED 1 file(s) to original
+
+[2026-12-23 12:42:13] deps/ibex/rtl/ibex_core.sv:1375 [control]
+  before: assign lsu_expecting_resp = lsu_busy & (load_store_unit_i.ls_fsm_cs != WAIT_GNT);
+  after : assign lsu_expecting_resp = lsu_busy | (load_store_unit_i.ls_fsm_cs != WAIT_GNT);
+
+[2026-12-23 12:42:13] deps/ibex/rtl/ibex_alu.sv:308 [arith]
+  before: assign bwlogic_or_result  = operand_a_i | bwlogic_operand_b;
+  after : assign bwlogic_or_result  = operand_a_i & bwlogic_operand_b;
+
+[2026-12-23 12:53:31] RESTORED 3 file(s) to original
+
+[2026-12-23 12:53:31] deps/ibex/rtl/ibex_load_store_unit.sv:734 [lsu]
+  before: assign data_or_pmp_err = lsu_err_q | data_bus_err_i | pmp_err_q;
+  after : assign data_or_pmp_err = lsu_err_q | data_bus_err_i & pmp_err_q;
+
+[2026-12-23 12:56:20] RESTORED 2 file(s) to original
+
+[2026-12-23 12:56:20] deps/ibex/rtl/ibex_id_stage.sv:293 [control]
+  before: assign rf_ren_b = instr_valid_i & ~instr_fetch_err_i & ~illegal_insn_o & rf_ren_b_dec;
+  after : assign rf_ren_b = instr_valid_i & ~instr_fetch_err_i & ~illegal_insn_o | rf_ren_b_dec;
+
+[2026-12-23 12:56:20] deps/ibex/rtl/ibex_multdiv_fast.sv:99 [arith]
+  before: assign div_en_internal  = div_en_i & ~div_hold;
+  after : assign div_en_internal  = div_en_i | ~div_hold;
+
+[2026-12-23 13:04:32] RESTORED 3 file(s) to original
+
+[2026-12-23 13:04:32] deps/ibex/rtl/ibex_wb_stage.sv:272 [control]
+  before: assign perf_instr_ret_compressed_wb_o      = perf_instr_ret_wb_o & instr_is_compressed_id_i;
+  after : assign perf_instr_ret_compressed_wb_o      = perf_instr_ret_wb_o | instr_is_compressed_id_i;
+
+[2026-12-23 13:10:10] RESTORED 2 file(s) to original
+
+[2026-12-23 13:10:10] deps/ibex/rtl/ibex_core.sv:645 [control]
+  before: assign instr_req_gated = instr_req_int & (fetch_enable_i == IbexMuBiOn);
+  after : assign instr_req_gated = instr_req_int | (fetch_enable_i == IbexMuBiOn);
+
+[2026-12-23 13:11:01] RESTORED 2 file(s) to original
+
+[2026-12-23 13:11:01] deps/ibex/rtl/ibex_load_store_unit.sv:784 [lsu]
+  before: assign load_resp_intg_err_o  = (data_intg_err | lsu_intg_err_q) & data_rvalid_i & ~data_we_q;
+  after : assign load_resp_intg_err_o  = (data_intg_err & lsu_intg_err_q) & data_rvalid_i & ~data_we_q;
+
+[2026-12-23 13:11:51] RESTORED 2 file(s) to original
+
+[2026-12-23 13:11:51] deps/ibex/rtl/ibex_cs_registers.sv:1202 [branch]
+  before: assign depc_d_combi = ({32{depc_en}} & depc_d) | ({32{depc_en_cheriot}} & cheriot_csr_wdata_i);
+  after : assign depc_d_combi = ({32{depc_en}} & depc_d) & ({32{depc_en_cheriot}} & cheriot_csr_wdata_i);
+
+[2026-12-23 13:12:40] RESTORED 2 file(s) to original
+
+[2026-12-23 13:12:40] deps/ibex/rtl/ibex_fetch_fifo.sv:247 [control]
+  before: assign lowest_free_entry[DEPTH-1] = ~valid_q[DEPTH-1] & valid_q[DEPTH-2];
+  after : assign lowest_free_entry[DEPTH-1] = ~valid_q[DEPTH-1] | valid_q[DEPTH-2];
+
+[2026-12-23 16:41:03] RESTORED 2 file(s) to original
+
+[2026-12-23 16:41:03] deps/ibex/rtl/ibex_load_store_unit.sv:734 [lsu]
+  before: assign data_or_pmp_err = lsu_err_q | data_bus_err_i | pmp_err_q;
+  after : assign data_or_pmp_err = lsu_err_q | data_bus_err_i & pmp_err_q;
+
+[2026-12-23 16:42:49] RESTORED 2 file(s) to original
+
+[2026-12-23 16:42:49] deps/ibex/rtl/ibex_alu.sv:312 [arith]
+  before: assign bwlogic_or  = (operator_i == ALU_OR)  | (operator_i == ALU_ORN);
+  after : assign bwlogic_or  = (operator_i != ALU_OR)  | (operator_i == ALU_ORN);
+
+[2026-12-23 17:16:18] RESTORED 2 file(s) to original
+
+[2026-12-23 17:16:18] deps/ibex/rtl/ibex_alu.sv:309 [arith]
+  before: assign bwlogic_and_result = operand_a_i & bwlogic_operand_b;
+  after : assign bwlogic_and_result = operand_a_i | bwlogic_operand_b;
+
+[2026-12-23 20:32:16] RESTORED 2 file(s) to original
+
+[2026-12-23 20:32:16] deps/ibex/rtl/ibex_multdiv_fast.sv:168 [arith]
+  before: assign sign_a = signed_mode_i[0] & op_a_i[31];
+  after : assign sign_a = signed_mode_i[0] | op_a_i[31];
+
+[2026-12-23 20:34:48] RESTORED 2 file(s) to original
+
+[2026-12-23 21:08:02] deps/ibex/rtl/ibex_multdiv_fast.sv:408 [arith]
+  before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
+  after : assign div_change_sign = (div_sign_a | div_sign_b) & ~div_by_zero_q;
+
+[2026-12-23 21:09:25] RESTORED 2 file(s) to original
+
+[2026-12-23 21:09:37] deps/ibex/rtl/ibex_multdiv_fast.sv:408 [arith]
+  before: assign div_change_sign = (div_sign_a ^ div_sign_b) & ~div_by_zero_q;
+  after : assign div_change_sign = (div_sign_a ^ div_sign_b) | ~div_by_zero_q;
+

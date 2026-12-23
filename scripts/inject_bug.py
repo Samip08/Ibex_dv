@@ -62,11 +62,16 @@ SWAPS = [
     (r"(?<!>)>>(?!>)", "<<"),
 ]
 ASSIGN = re.compile(r"^\s*assign\b[^;]*;\s*$")
+# single-line blocking assignments in always blocks: where most divider and shifter logic lives
+PROC = re.compile(r"^\s*(?:\w+(?:\s*,\s*\w+)*\s*:\s*)?\w+(?:\[[^\]]*\])?\s*=(?!=)[^;]*;\s*$")
+PROC_FILES = ("ibex_alu.sv", "ibex_multdiv_fast.sv")
+# blocks this configuration does not build: no writeback stage, fast (not single-cycle) multiplier
+OFF = re.compile(r"\bif\s*\(\s*(?:WritebackStage|RV32M\s*==\s*RV32MSingleCycle)\s*\)")
 # bitmanip logic: not present in an rv32imc core, a bug there can never show
 DEAD = re.compile(r"clmul|bitcnt|butterfly|shuffle|zbe_|bfp|\brev\b|rotat|zbb|zba|zbc|zbs|crc|"
                   r"sh[123]add|xperm|RV32B|\bmin_|\bmax_|rf_ren_|perf_")   # rf_ren_: writeback stage only; perf_: counters, not in the trace
 DENY = None                                                  # extra filter from capabilities.json (set by load_caps)
-def candidates(lines):
+def candidates(lines, proc=False):
     """-> list of (line index, start, end, replacement); skips BUG_TEST blocks, dead RV32B blocks, filtered lines"""
     out, skip, dead, depth, wb = [], False, False, 0, 0
     for i, line in enumerate(lines):
@@ -81,13 +86,13 @@ def candidates(lines):
         code = line.rstrip("\r\n").split("//")[0]
         opens = len(re.findall(r"\bbegin\b", code))
         closes = len(re.findall(r"\bend\b", code))
-        if wb:                                               # inside `if (WritebackStage)`: not built (parameter is 0)
+        if wb:                                               # inside a block that is not built (see OFF)
             if wb == 1 and re.search(r"\bend\s+else\b", code):
                 wb = 0                                       # the else branch is built
             else:
                 wb += opens - closes
             continue
-        if re.search(r"\bif\s*\(WritebackStage\)", code) and opens > closes:
+        if OFF.search(code) and opens > closes:
             wb = opens - closes
             continue
         if dead:                                             # inside an `if (RV32B ...) begin ... end` block
@@ -99,7 +104,7 @@ def candidates(lines):
             depth = opens - closes
             dead = depth > 0
             continue
-        if not ASSIGN.match(code) or DEAD.search(code) or (DENY and DENY.search(code)):
+        if not (ASSIGN.match(code) or (proc and PROC.match(code))) or DEAD.search(code) or (DENY and DENY.search(code)):
             continue
         rhs = code.index("=") + 1                            # never touch the assign target
         for pat, rep in SWAPS:
@@ -157,7 +162,7 @@ def list_options(files, kind):
         if not f.exists():
             continue
         lines = f.read_text().splitlines(keepends=True)
-        for i in sorted({c[0] for c in candidates(lines)}):
+        for i in sorted({c[0] for c in candidates(lines, f.name in PROC_FILES)}):
             k = kind_of(f, lines[i].split("//")[0])
             if kind in (None, k):
                 print(f"{f.name}:{i + 1} [{k}] {lines[i].strip()[:140]}")
@@ -217,7 +222,7 @@ def inject_one(rng, files, kind):
         if not f.exists():
             continue
         lines = f.read_text().splitlines(keepends=True)
-        for c in candidates(lines):
+        for c in candidates(lines, f.name in PROC_FILES):
             k = kind_of(f, lines[c[0]].split("//")[0])
             if kind in (None, k):
                 options.setdefault(k, []).append((f, lines, c))

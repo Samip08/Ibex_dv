@@ -61,7 +61,7 @@
       "note": "aligned only, inside a 64-word scratch area, addressed through x30 or a masked address in x29"
     },
     "imm_alu": {
-      "enabled": false,
+      "enabled": true,
       "ops": [
         "addi",
         "andi",
@@ -73,7 +73,7 @@
         "srli",
         "srai"
       ],
-      "note": "not generated as a class; addi appears inside li, la and the loop counter, andi in address hazards"
+      "note": "12-bit immediate edges (--ext), shift amounts 0-31 (--sh-edge)"
     },
     "jump": {
       "enabled": false,
@@ -95,7 +95,9 @@
   },
   "stress": {
     "hazards": "read-after-write, write-after-write, load-use, branch on a fresh result, computed address, store then load (--haz)",
-    "muldiv_edges": "divide by zero, signed overflow, all-ones, sign and halfword patterns (--md-edge)"
+    "muldiv_edges": "divide by zero, signed overflow, all-ones, sign and halfword patterns, powers of two +-1 (--md-edge)",
+    "muldiv_chains": "high/low and quotient/remainder on the same operands, result fed into another mul/div (--md-chain)",
+    "shift_edges": "amounts 0, 1, 15-17, 30-33, 63 and all-ones on edge values (--sh-edge)"
   },
   "not_generated": [
     "compressed instructions (the build is rv32im, no C)",

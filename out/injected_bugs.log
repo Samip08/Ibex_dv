@@ -220,3 +220,31 @@
   before: assign bwlogic_xor_result = operand_a_i ^ bwlogic_operand_b;
   after : assign bwlogic_xor_result = operand_a_i | bwlogic_operand_b;
 
+[2026-12-23 22:48:42] RESTORED 3 file(s) to original
+
+[2026-12-23 22:48:42] deps/ibex/rtl/ibex_multdiv_fast.sv:400 [branch]
+  before: is_greater_equal = (res_adder_h[31] == 1'b0);
+  after : is_greater_equal = (res_adder_h[31] != 1'b0);
+
+[2026-12-23 22:48:42] deps/ibex/rtl/ibex_multdiv_fast.sv:311 [arith]
+  before: sign_b    = signed_mode_i[1] & op_b_i[31];
+  after : sign_b    = signed_mode_i[1] | op_b_i[31];
+
+[2026-12-23 22:48:42] deps/ibex/rtl/ibex_id_stage.sv:974 [branch]
+  before: assign stall_id = stall_ld_hz | stall_mem | stall_multdiv | stall_jump | stall_branch;
+  after : assign stall_id = stall_ld_hz | stall_mem & stall_multdiv | stall_jump | stall_branch;
+
+[2026-12-23 23:14:35] RESTORED 3 file(s) to original
+
+[2026-12-23 23:14:35] deps/ibex/rtl/ibex_alu.sv:132 [branch]
+  before: is_greater_equal = (adder_result[31] == 1'b0);
+  after : is_greater_equal = (adder_result[31] != 1'b0);
+
+[2026-12-23 23:14:35] deps/ibex/rtl/ibex_multdiv_fast.sv:393 [arith]
+  before: assign one_shift      = {31'b0, 1'b1} << div_counter_q;
+  after : assign one_shift      = {31'b0, 1'b1} >> div_counter_q;
+
+[2026-12-23 23:14:35] deps/ibex/rtl/ibex_load_store_unit.sv:711 [lsu]
+  before: assign lsu_resp_valid_o   = all_resp & (ls_fsm_cs == IDLE);
+  after : assign lsu_resp_valid_o   = all_resp & (ls_fsm_cs != IDLE);
+

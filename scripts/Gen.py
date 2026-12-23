@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Random ALU + mul/div + load/store + forward branch + bounded loop generator, with hazards and mul/div edge operands: fills the body of src/format.S and writes src/src/Test_source.S.
+"""Random ALU (register and immediate) + mul/div + load/store + forward branch + bounded loop generator, with hazards and mul/div edge operands: fills the body of src/format.S and writes src/src/Test_source.S.
 
   python3 scripts/Gen.py                                    defaults: 500 instructions, arith/logic/branch = 50/50/25
   python3 scripts/Gen.py --arith 70 --logic 30 --branch 10  class knobs (relative weights, 0 turns a class off)
   python3 scripts/Gen.py --br-short 88 --br-med 8 --br-long 3 --br-xlong 1   branch skips: 1-50, 51-100, 101-200, 201-400
   python3 scripts/Gen.py --haz 0.8                          chance an operand is a just-written register (default 0.5)
   python3 scripts/Gen.py --md-edge 0.9                      chance a mul/div gets edge-case operands (default 0.5)
+  python3 scripts/Gen.py --sh-edge 0.9                      chance a shift gets edge-case value and amount (default 0.5)
+  python3 scripts/Gen.py --md-chain 0.9                     chance a mul/div is followed by a partner op and a use of its result (default 0.3)
   python3 scripts/Gen.py --loop-max 150 --loop-iter 20      longest loop body and most iterations (defaults 100, 16)
+  python3 scripts/Gen.py --imm 60                           addi/andi/.../srai weight (default 30)
   python3 scripts/Gen.py --muldiv 40 --mem 0                mul/div and load/store knobs (defaults 20 and 30)
   python3 scripts/Gen.py --loop 0                           no loops (default weight 5)
   python3 scripts/Gen.py --w add=3,beq=4                    per-op weight inside its class (default 1, 0 disables)
@@ -22,7 +25,9 @@ CLASSES = {
     "branch": ["beq", "bne", "blt", "bge", "bltu", "bgeu"],
     "muldiv": ["mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu"],
     "mem":    ["lb", "lbu", "lh", "lhu", "lw", "sb", "sh", "sw"],
+    "imm_alu": ["addi", "andi", "ori", "xori", "slti", "sltiu", "slli", "srli", "srai"],
 }
+IMM_EDGE = [0, 1, -1, 2, -2, 2046, 2047, -2047, -2048, 0x555, -0x556]     # 12-bit signed limits and patterns
 MEM_SIZE = {"lb": 1, "lbu": 1, "sb": 1, "lh": 2, "lhu": 2, "sh": 2, "lw": 4, "sw": 4}
 MEM_WORDS = 64                                              # scratch data all loads/stores stay inside (small, so they collide)
 BASE_REG = 30                                               # points at the scratch data: random instructions never touch it
@@ -30,9 +35,17 @@ ALL_OPS = [op for ops in CLASSES.values() for op in ops]
 SKIP = {"short": (1, 50), "med": (51, 100), "long": (101, 200), "xlong": (201, 400)}   # instructions jumped over when a branch is taken
 EXT = [0, 1, 2, 0xFFFFFFFF, 0xFFFFFFFE, 0x80000000, 0x80000001, 0x7FFFFFFF, 0x7FFFFFFE,
        0xFFFF0000, 0x0000FFFF, 0xFFFF, 0x8000, 0xFFFF8000, 0x10000, 0xAAAAAAAA, 0x55555555]   # edge values
-MD_PAIRS = [(0x80000000, 0xFFFFFFFF), (0x80000000, 0), (0xFFFFFFFF, 0), (0x7FFFFFFF, 0), (1, 0), (0, 0),   # overflow, divide by zero
-            (0x80000000, 0x80000000), (0xFFFFFFFF, 0xFFFFFFFF), (0x7FFFFFFF, 0x7FFFFFFF),
-            (0xFFFF0000, 0x0000FFFF), (0xFFFF0000, 0xFFFF0000), (0x80000000, 1), (0, 0xFFFFFFFF)]
+SH_AMT = [0, 1, 2, 15, 16, 17, 30, 31, 32, 33, 63, 0xFFFFFFE0, 0xFFFFFFFF, 0x80000000]     # only the low 5 bits count
+SH_OPS = ("sll", "srl", "sra")
+PARTNER = {"mul": "mulh", "mulh": "mul", "mulhsu": "mul", "mulhu": "mul", "div": "rem", "rem": "div", "divu": "remu", "remu": "divu"}
+MD_PAIRS = [
+    (0x80000000, 0xFFFFFFFF), (0x80000000, 1), (0x80000000, 2), (0x80000000, 0x80000000),     # most negative number
+    (0, 0), (1, 0), (0xFFFFFFFF, 0), (0x80000000, 0), (0x7FFFFFFF, 0),                        # divide by zero
+    (0xFFFFFFFF, 0xFFFFFFFF), (0xFFFFFFFF, 1), (0xFFFFFFFF, 2), (1, 0xFFFFFFFF),             # -1 signed, maximum unsigned
+    (0x7FFFFFFF, 0xFFFFFFFF), (0x7FFFFFFF, 0x7FFFFFFF), (0x7FFFFFFF, 0x80000000), (0xFFFFFFFF, 0x80000000),
+    (0xFFFFFFFF, 0x0000FFFF), (0xFFFFFFFF, 0xFFFF0000), (0x0000FFFF, 0x0000FFFF), (0xFFFF0000, 0x0000FFFF),
+    (0xFFFF0000, 0xFFFF0000), (0x0000FFFF, 0x00010000), (0x00008000, 0x00008000),             # halfword boundaries
+    (7, 0xFFFFFFFE), (0xFFFFFFF9, 2), (0xFFFFFFF9, 0xFFFFFFFE), (0, 0xFFFFFFFF)]             # remainder sign, zero dividend
 LOOP_REG = 31                                               # loop counter: random instructions never write it
 ADDR_REG = 29                                               # holds computed addresses for address-dependency hazards
 DST = [r for r in range(5, 29) if r != 17]                  # never touch ra/sp/gp/tp (x1-x4), a7 (x17, results pointer) or x29-x31
@@ -44,6 +57,14 @@ ROOT = Path(__file__).resolve().parent.parent
 MARK = re.compile(r"^[ \t]*(?:#|//)[^\n]*(?:your code starts here|\.\.\. body)[^\n]*$", re.M | re.I)   # marker line in format.S, removed and replaced by the body
 
 
+def edge(rng):
+    """A value from the fixed edge list, or one next to a power of two, positive or negative."""
+    if rng.random() < 0.6:
+        return rng.choice(EXT)
+    v = (1 << rng.randrange(32)) + rng.choice([-1, 0, 1])
+    return (v if rng.random() < 0.5 else -v) & 0xFFFFFFFF
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--len", type=int, default=500, help="number of random instructions (default 500)")
@@ -51,6 +72,7 @@ def main():
     ap.add_argument("--arith", type=float, default=50, help="weight of add/sub/slt/sltu (default 50)")
     ap.add_argument("--logic", type=float, default=50, help="weight of and/or/xor/shifts (default 50)")
     ap.add_argument("--branch", type=float, default=25, help="weight of forward branches (default 25)")
+    ap.add_argument("--imm", dest="imm_alu", type=float, default=30, help="weight of ALU immediate ops (default 30)")
     ap.add_argument("--muldiv", type=float, default=20, help="weight of mul/div/rem (default 20)")
     ap.add_argument("--mem", type=float, default=30, help="weight of loads/stores (default 30)")
     ap.add_argument("--loop", type=float, default=5, help="weight of starting a loop (default 5)")
@@ -60,6 +82,8 @@ def main():
     ap.add_argument("--br-xlong", type=float, default=1, help="weight of skipping 201-400 (default 1)")
     ap.add_argument("--haz", type=float, default=0.5, help="probability of a data/address hazard (default 0.5)")
     ap.add_argument("--md-edge", type=float, default=0.5, help="probability a mul/div gets edge operands (default 0.5)")
+    ap.add_argument("--sh-edge", type=float, default=0.5, help="probability a shift gets edge operands (default 0.5)")
+    ap.add_argument("--md-chain", type=float, default=0.3, help="probability of a partner mul/div plus a use of the result (default 0.3)")
     ap.add_argument("--loop-max", type=int, default=100, help="longest loop body in instructions (default 100)")
     ap.add_argument("--loop-iter", type=int, default=16, help="most iterations of a loop (default 16)")
     ap.add_argument("--w", default=None, help="per-op weights inside a class, e.g. add=3,beq=4")
@@ -130,7 +154,12 @@ def main():
         recent.append(r)
         del recent[:-2]
 
+    done = a.len
+    deck = []                                               # edge pairs not used yet
     for i in range(a.len):
+        if loop is None and cycles > MAX_CYCLES - 500:       # run-time budget used up: stop here
+            done = i
+            break
         # place labels that are due, or that are about to go out of branch range
         for target in sorted(labels):
             for name, at in labels[target][:]:
@@ -174,16 +203,54 @@ def main():
         elif cls == "muldiv":
             if rng.random() < a.md_edge:
                 rs1, rs2 = rng.sample(DST, 2)
-                v1, v2 = rng.choice(MD_PAIRS) if rng.random() < 0.5 else (rng.choice(EXT), rng.choice(EXT))
+                if rng.random() < 0.7:                      # deal every listed pair once before any repeats
+                    if not deck:
+                        deck = rng.sample(MD_PAIRS, len(MD_PAIRS))
+                    v1, v2 = deck.pop()
+                else:
+                    v1, v2 = edge(rng), edge(rng)
                 emit(f"li   x{rs1}, {v1:#010x}", 2, 2)
-                emit(f"li   x{rs2}, {v2:#010x}", 2, 2)
+                if rng.random() < 0.1:
+                    rs2 = rs1                               # one register as both operands: x / x, x * x
+                else:
+                    emit(f"li   x{rs2}, {v2:#010x}", 2, 2)
             else:
                 rs1, rs2 = src(), src()
             rd = dst()
             emit(f"{op:<4} x{rd}, x{rs1}, x{rs2}", 1, 5 if op.startswith("mul") else 40)
             wrote(rd)
+            if rng.random() < a.md_chain:
+                other = PARTNER[op]                         # same operands: high/low half, quotient/remainder
+                if op_w[other]:
+                    rd2 = rng.choice([r for r in DST if r not in (rd, rs1, rs2)])
+                    emit(f"{other:<4} x{rd2}, x{rs1}, x{rs2}", 1, 5 if other.startswith("mul") else 40)
+                    wrote(rd2)
+                use = rng.choices(CLASSES["muldiv"], weights=[op_w[o] for o in CLASSES["muldiv"]])[0]
+                rd3 = dst()
+                emit(f"{use:<4} x{rd3}, x{rd}, x{recent[-1]}", 1, 5 if use.startswith("mul") else 40)
+                wrote(rd3)
+        elif cls == "imm_alu":
+            if op in ("slli", "srli", "srai"):
+                if rng.random() < a.sh_edge:
+                    rs1 = rng.choice(DST)
+                    emit(f"li   x{rs1}, {edge(rng):#010x}", 2, 2)
+                    imm = rng.choice([0, 1, 15, 16, 30, 31])
+                else:
+                    rs1, imm = src(), rng.randrange(32)
+            else:
+                rs1 = src()
+                imm = rng.choice(IMM_EDGE) if rng.random() < a.ext else rng.randint(-2048, 2047)
+            rd = dst()
+            emit(f"{op:<4} x{rd}, x{rs1}, {imm}")
+            wrote(rd)
         else:
-            rs1, rs2, rd = src(), src(), dst()
+            if op in SH_OPS and rng.random() < a.sh_edge:
+                rs1, rs2 = rng.sample(DST, 2)
+                emit(f"li   x{rs1}, {edge(rng):#010x}", 2, 2)
+                emit(f"li   x{rs2}, {rng.choice(SH_AMT):#010x}", 2, 2)
+                rd = dst()
+            else:
+                rs1, rs2, rd = src(), src(), dst()
             emit(f"{op:<4} x{rd}, x{rs1}, x{rs2}")
             wrote(rd)
         if loop:
@@ -215,14 +282,16 @@ def main():
         sys.exit(f"ERROR: no 'your code starts here' / '... body / logic here ...' line found in {a.template}")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(MARK.sub(lambda _: "\n".join(body), tpl, count=1))
-    print(f"wrote {a.out}  (seed {a.seed}, {a.len} instructions)")
+    print(f"wrote {a.out}  (seed {a.seed}, {done} instructions)")
+    if done < a.len:
+        print(f"NOTE: stopped at {done} of {a.len} instructions to stay within {MAX_CYCLES} cycles")
 
     # append (never overwrite) one line per run, so any program can be regenerated later
     log = ROOT / "out/seeds.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    opts = (f"--seed {a.seed} --len {a.len} --ext {a.ext} --arith {a.arith:g} --logic {a.logic:g} --branch {a.branch:g} --muldiv {a.muldiv:g} --mem {a.mem:g} --loop {a.loop:g}"
+    opts = (f"--seed {a.seed} --len {a.len} --ext {a.ext} --arith {a.arith:g} --logic {a.logic:g} --branch {a.branch:g} --imm {a.imm_alu:g} --muldiv {a.muldiv:g} --mem {a.mem:g} --loop {a.loop:g}"
             f" --br-short {a.br_short:g} --br-med {a.br_med:g} --br-long {a.br_long:g} --br-xlong {a.br_xlong:g}"
-            f" --haz {a.haz:g} --md-edge {a.md_edge:g} --loop-max {a.loop_max} --loop-iter {a.loop_iter}") + (f" --w {a.w}" if a.w else "")
+            f" --haz {a.haz:g} --md-edge {a.md_edge:g} --sh-edge {a.sh_edge:g} --md-chain {a.md_chain:g} --loop-max {a.loop_max} --loop-iter {a.loop_iter}") + (f" --w {a.w}" if a.w else "")
     with log.open("a") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M:%S}  {opts}\n")
     print(f"logged to {log}")

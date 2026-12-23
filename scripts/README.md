@@ -81,6 +81,13 @@ source scripts/env.sh
 BUG=1 python3 scripts/run_batch.py --n 500 --workers 8 --batch-seed 1 --sim-timeout 10 --prune-pass
 
 ```
+for multiple bugs
+
+```bash
+
+BUG=1 python3 scripts/run_batch.py --n 500 --workers 8 --bugs 3 --batch-seed 3 --sim-timeout 10 --prune-pass
+
+```
 
 ### return to normal flow
 
@@ -91,10 +98,3 @@ python3 scripts/run_batch.py --n 500 --workers 8 --batch-seed 1    # must print 
 
 ```
 
-for multiple bugs
-
-```bash
-
-BUG=1 python3 scripts/run_batch.py --n 500 --workers 8 --bugs 3 --batch-seed 3 --sim-timeout 10 --prune-pass
-
-```

@@ -23,6 +23,11 @@ echo "== python packages =="
 for m in cocotb pyuvm fusesoc edalize numpy scipy pandas matplotlib yaml; do
   python3 -c "import $m; print('OK       %-26s' % '$m', getattr($m,'__version__',''))" 2>/dev/null || bad "$m" "pip install $m"
 done
+echo "== UVM (SystemVerilog) =="
+chk z3 "run ./scripts/setup.sh apt"
+v="${UVM_VERILATOR:-}"
+[ -x "$v" ] && ok "uvm verilator" "$("$v" --version 2>&1 | head -n1)" || bad "uvm verilator" "run ./scripts/setup.sh verilator"
+[ -f "${UVM_HOME:-}/src/uvm_pkg.sv" ] && ok "uvm library" "$UVM_HOME" || bad "uvm library" "run ./scripts/setup.sh uvm"
 echo "== functional tests =="
 tmp=$(mktemp -d)
 printf '.globl _start\n_start: li a0,1\n        j _start\n' > $tmp/t.S

@@ -5,3 +5,7 @@ export REPO
 export PATH="$REPO/tools/bin:$PATH"
 export SPIKE_PATH="$REPO/tools/bin"
 export SPIKE_PATH="$REPO/tools/bin"
+export UVM_VERILATOR="$REPO/tools/verilator-uvm/bin/verilator"
+_uvm_pkg="$(find "$REPO/deps/uvm" -name uvm_pkg.sv -print -quit 2>/dev/null || true)"
+[ -n "$_uvm_pkg" ] && export UVM_HOME="${_uvm_pkg%/src/uvm_pkg.sv}"
+unset _uvm_pkg

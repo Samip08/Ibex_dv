@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command setup for a fresh clone (Ubuntu 24.04 / WSL2).
 #   ./scripts/setup.sh                   run every stage
-#   ./scripts/setup.sh venv spike        run chosen stages: apt deps venv links spike ibex check
+#   ./scripts/setup.sh venv spike        run chosen stages: apt deps venv links spike ibex verilator uvm check
 # Every stage is safe to re-run: it skips work that is already done.
 set -euo pipefail
 
@@ -15,6 +15,9 @@ SPIKE_SRC="$DEPS/riscv-isa-sim"
 source "$REPO/scripts/versions.env"
 IBEX_CONFIG="maxperf"
 IBEX_SIM="$IBEX/build/lowrisc_ibex_ibex_simple_system_0/sim-verilator/Vibex_simple_system"
+VLT_SRC="$DEPS/verilator"
+VLT_PREFIX="$TOOLS/verilator-uvm"   # kept off PATH so the simple_system flow keeps the apt Verilator
+UVM_DIR="$DEPS/uvm"
 export PATH="$TOOLS/bin:$PATH"
 
 log() { printf '\n==== %s ====\n' "$*"; }
@@ -25,7 +28,8 @@ stage_apt() {
   sudo apt-get install -y git make gcc g++ perl flex bison autoconf \
       python3 python3-venv python3-pip verilator gtkwave srecord \
       device-tree-compiler libboost-regex-dev libboost-system-dev \
-      gcc-riscv64-unknown-elf
+      gcc-riscv64-unknown-elf \
+      wget z3 help2man libfl2 libfl-dev zlib1g-dev
 }
 
 clone_pinned() {   # url commit dir
@@ -85,6 +89,28 @@ stage_ibex() {
         lowrisc:ibex:ibex_simple_system $(python3 util/ibex_config.py "$IBEX_CONFIG" fusesoc_opts) )
 }
 
+stage_verilator() {
+  log "Verilator $VERILATOR_TAG for UVM"
+  if [ -x "$VLT_PREFIX/bin/verilator" ]; then echo "already built, skipping"; return; fi
+  mkdir -p "$DEPS"
+  clone_pinned "$VERILATOR_URL" "$VERILATOR_TAG" "$VLT_SRC"
+  ( cd "$VLT_SRC"
+    unset VERILATOR_ROOT
+    autoconf
+    ./configure --prefix="$VLT_PREFIX"
+    make -j"$(nproc)"
+    make install )
+}
+
+stage_uvm() {
+  log "UVM library"
+  if [ -n "$(find "$UVM_DIR" -name uvm_pkg.sv -print -quit 2>/dev/null)" ]; then echo "already present, skipping"; return; fi
+  mkdir -p "$UVM_DIR"
+  wget -O "$DEPS/uvm.tar.gz" "$UVM_URL"
+  tar -xzf "$DEPS/uvm.tar.gz" -C "$UVM_DIR"
+  rm "$DEPS/uvm.tar.gz"
+}
+
 stage_check() {
   log "environment check"
   # shellcheck disable=SC1091
@@ -95,9 +121,10 @@ stage_check() {
 
 run_stage() {
   case "$1" in
-    all) for s in apt deps venv links spike ibex check; do run_stage "$s"; done ;;
+    all) for s in apt deps venv links spike ibex verilator uvm check; do run_stage "$s"; done ;;
     apt) stage_apt ;;  deps) stage_deps ;;  venv) stage_venv ;;  links) stage_links ;;
     spike) stage_spike ;;  ibex) stage_ibex ;;  check) stage_check ;;
+    verilator) stage_verilator ;;  uvm) stage_uvm ;;
     *) echo "unknown stage: $1"; exit 1 ;;
   esac
 }

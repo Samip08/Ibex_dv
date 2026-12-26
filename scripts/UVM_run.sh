@@ -18,7 +18,7 @@ G=$I/vendor/lowrisc_ip/ip/prim_generic/rtl
   $P/prim_util_pkg.sv $P/prim_mubi_pkg.sv $P/prim_secded_pkg.sv $G/prim_ram_1p_pkg.sv \
   $P/prim_cipher_pkg.sv $P/prim_count_pkg.sv \
   $I/rtl/ibex_pkg.sv $I/rtl/ibex_cheriot_pkg.sv $I/rtl/ibex_tracer_pkg.sv \
-  UVM/ibex_mem_intf.sv UVM/my_test_pkg.sv UVM/ibex_tb_top.sv \
+  UVM/ibex_mem_intf.sv UVM/core_ibex_rvfi_if.sv UVM/my_test_pkg.sv UVM/ibex_tb_top.sv \
   -y $I/rtl -y $P -y $G -y $I/syn/rtl +libext+.sv
 
 ./build/uvm/Vtb_top

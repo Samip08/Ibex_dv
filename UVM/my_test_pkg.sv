@@ -3,12 +3,15 @@ package my_test_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
   `include "ibex_response_driver.sv"
+  `include "ibex_rvfi_seq_item.sv"
+  `include "ibex_rvfi_monitor.sv"
+  `include "ibex_core_env.sv"
 
   class ibex_first_test extends uvm_test;
 
     `uvm_component_utils(ibex_first_test)
 
-    ibex_response_driver drv;
+    core_ibex_env env;
 
     function new(string name, uvm_component parent);
       super.new(name, parent);
@@ -16,14 +19,14 @@ package my_test_pkg;
 
     function void build_phase(uvm_phase phase);
       super.build_phase(phase);
-      drv = ibex_response_driver::type_id::create("drv", this);
+      env = core_ibex_env::type_id::create("env", this);
     endfunction : build_phase
 
     virtual task run_phase(uvm_phase phase);
       phase.raise_objection(this);
       fork
         begin
-          wait (drv.done);
+          wait (env.response_driver.done);
           `uvm_info("TEST", "program finished", UVM_LOW)
         end
         begin
@@ -32,6 +35,7 @@ package my_test_pkg;
         end
       join_any
       disable fork;
+      #100ns;   // let the last instructions reach the monitor
       phase.drop_objection(this);
     endtask : run_phase
 

@@ -7,7 +7,7 @@
 module tb_top;
 
   import uvm_pkg::*;
-  import my_test_pkg::*;   
+  import my_test_pkg::*;
 
   localparam bit [31:0] BootAddr = 32'h0010_0000;  // first fetch is BootAddr + 0x80
 
@@ -124,12 +124,27 @@ module tb_top;
     .trvk_revbm_addr_shadow_o  ()
   );
 
-  // The monitor will need dut.rvfi_* later.
+  core_ibex_rvfi_if rvfi_vif (.clk(clk));
+
+  assign rvfi_vif.reset     = ~rst_n;
+  assign rvfi_vif.valid     = dut.rvfi_valid;
+  assign rvfi_vif.order     = dut.rvfi_order;
+  assign rvfi_vif.insn      = dut.rvfi_insn;
+  assign rvfi_vif.trap      = dut.rvfi_trap;
+  assign rvfi_vif.pc_rdata  = dut.rvfi_pc_rdata;
+  assign rvfi_vif.rd_addr   = dut.rvfi_rd_addr;
+  assign rvfi_vif.rd_wdata  = dut.rvfi_rd_wdata;
+  assign rvfi_vif.mem_addr  = dut.rvfi_mem_addr;
+  assign rvfi_vif.mem_rmask = dut.rvfi_mem_rmask;
+  assign rvfi_vif.mem_wmask = dut.rvfi_mem_wmask;
+  assign rvfi_vif.mem_rdata = dut.rvfi_mem_rdata;
+  assign rvfi_vif.mem_wdata = dut.rvfi_mem_wdata;
 
   initial begin
     uvm_config_db#(virtual ibex_mem_intf)::set(null, "*", "instr_vif", instr_mem_vif);
     uvm_config_db#(virtual ibex_mem_intf)::set(null, "*", "data_vif", data_mem_vif);
-    run_test("ibex_first_test");
+    uvm_config_db#(virtual core_ibex_rvfi_if)::set(null, "*", "rvfi_if", rvfi_vif);
+    run_test("ibex_first_test");  // named here because UVM_NO_DPI cannot read +UVM_TESTNAME
   end
 
 endmodule

@@ -33,12 +33,4 @@ interface ibex_mem_intf#(
     output  error;
   endclocking
 
-  task automatic wait_clks(input int num);
-    repeat (num) @(posedge clk);
-  endtask
-
-  task automatic wait_neg_clks(input int num);
-    repeat (num) @(negedge clk);
-  endtask
-
 endinterface : ibex_mem_intf

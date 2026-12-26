@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Interface to probe Ibex RVFI interface
+// Interface to probe Ibex RVFI interface, monitors value from rvfi
 interface core_ibex_rvfi_if(input logic clk);
   logic        reset;
   logic        valid;

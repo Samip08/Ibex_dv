@@ -25,6 +25,8 @@ module tb_top;
 
   ibex_mem_intf instr_mem_vif (.clk(clk));
   ibex_mem_intf data_mem_vif  (.clk(clk));
+  core_ibex_rvfi_if rvfi_vif  (.clk(clk));
+
 
   assign instr_mem_vif.reset = ~rst_n;
   assign data_mem_vif.reset  = ~rst_n;
@@ -124,7 +126,6 @@ module tb_top;
     .trvk_revbm_addr_shadow_o  ()
   );
 
-  core_ibex_rvfi_if rvfi_vif (.clk(clk));
 
   assign rvfi_vif.reset     = ~rst_n;
   assign rvfi_vif.valid     = dut.rvfi_valid;
